@@ -65,7 +65,7 @@ PUBLIC = frozenset(refresh_engine.__all__) | {"__version__"}
 TEMPLATES = "refresh-engine-skills/skills/*/assets/*.py"
 SKILL = "refresh-engine-skills/skills/refresh-engine/SKILL.md"
 SKILL_VERSION = re.compile(r'(?m)^  version: "(?P<version>[^"]+)"$')
-API_ENTRY = re.compile(r"^::: refresh_engine\.(?P<name>\w+)\s*$")
+API_ENTRY = re.compile(r"^<!-- api: refresh_engine\.(?P<name>\w+) -->\s*$")
 TEST_MARKER = "<!-- test -->"
 OPENING = re.compile(r"^(?P<indent>[ \t]*)(?P<fence>`{3,}|~{3,})[ \t]*(?P<info>[^`]*)$")
 HEADING = re.compile(r"^(?P<level>#{1,6})[ \t]+(?P<text>.+?)[ \t]*#*[ \t]*$")
@@ -252,7 +252,7 @@ def check_anchor(page: Path, fragment: str, *, github: bool) -> str | None:
     if fragment.startswith("refresh_engine."):
         name = fragment.split(".")[1]
         text = page.read_text(encoding="utf-8")
-        if name in PUBLIC and f"::: refresh_engine.{name}" in text:
+        if name in PUBLIC and f"<!-- api: refresh_engine.{name} -->" in text:
             return None
         return f"{page.relative_to(ROOT).as_posix()} does not document {fragment}"
     if fragment in anchors(page, github=github):

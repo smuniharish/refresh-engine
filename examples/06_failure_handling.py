@@ -9,6 +9,7 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshOperation,
     RefreshRequest,
     Resource,
@@ -50,29 +51,33 @@ async def main() -> None:
     )
     destination = FlakyDestination(failures=2)
     source = DictionarySource({"alpha": 1, "beta": 1})
-    async with RefreshEngine(source, destination, config=retrying) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=destination, config=retrying)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
         attempts = {item.resource_id: item.attempts for item in result.executions}
         print(f"retries:          {result.status}, attempts={attempts}")
 
         source.complete = False
         del source.contents["beta"]
-        partial = await engine.refresh()
+        partial = await engine.refresh(RefreshRequest())
         print(f"partial listing:  deleted={partial.deleted_count}")
         print(f"                  warning: {partial.warnings[0]}")
 
     destination = FlakyDestination(failures=1, flaky={"beta"})
     fail_fast = RefreshConfig(failure_policy=FailurePolicy.FAIL_FAST, max_concurrency=1)
     source = DictionarySource({"alpha": 1, "beta": 1, "gamma": 1})
-    async with RefreshEngine(source, destination, config=fail_fast) as engine:
-        stopped = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=destination, config=fail_fast)
+    ) as engine:
+        stopped = await engine.refresh(RefreshRequest())
         (issue,) = stopped.errors
         print(f"fail-fast:        {stopped.status}, started={len(stopped.executions)}")
         print(f"                  {issue.resource_id}: {issue.message}")
-        state = await engine.store.load_all()
+        state = await engine.config.store.load_all()
         print(f"                  persisted states={len(state)}")
 
-        recovered = await engine.refresh()
+        recovered = await engine.refresh(RefreshRequest())
         print(
             f"next refresh:     {recovered.status}, "
             f"refreshed={recovered.refreshed_count}"

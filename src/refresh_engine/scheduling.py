@@ -55,7 +55,7 @@ class AsyncScheduler:
 
     Args:
         callback: Zero-argument function returning an awaitable, typically
-            `lambda: engine.refresh(trigger=TriggerSource.SCHEDULED)`.
+            `lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED))`.
         interval: Seconds between scheduled runs.
         events: Publisher for scheduler events.
         run_immediately: Run the callback as soon as the scheduler starts instead of
@@ -68,7 +68,7 @@ class AsyncScheduler:
     Example:
         ```python
         scheduler = AsyncScheduler(
-            lambda: engine.refresh(trigger=TriggerSource.SCHEDULED),
+            lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED)),
             interval=300,
             run_immediately=True,
         )

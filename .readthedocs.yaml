@@ -16,6 +16,7 @@ build:
     build:
       html:
         - uv run --no-sync python scripts/check_diagram_freshness.py
+        - uv run --no-sync python scripts/render_api_docs.py --check
         - uv run --no-sync zensical build --strict
         - uv run --no-sync python scripts/check_site_links.py
     post_build:

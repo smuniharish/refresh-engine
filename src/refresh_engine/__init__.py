@@ -20,7 +20,7 @@ from refresh_engine.contracts import (
     StateStore,
     StateTransaction,
 )
-from refresh_engine.engine import RefreshEngine
+from refresh_engine.engine import RefreshEngine, RefreshEngineConfig
 from refresh_engine.errors import (
     ConfigurationError,
     DependencyCycleError,
@@ -117,6 +117,7 @@ __all__ = [
     "PredicateSelector",
     "RefreshConfig",
     "RefreshEngine",
+    "RefreshEngineConfig",
     "RefreshError",
     "RefreshEvent",
     "RefreshIssue",

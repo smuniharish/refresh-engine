@@ -55,9 +55,7 @@ nav = [
 [project.validation]
 invalid_links = true
 invalid_link_anchors = true
-# mkdocstrings registers API references at render time; check their built anchors
-# with scripts/check_site_links.py instead.
-unresolved_references = false
+unresolved_references = true
 unresolved_footnotes = true
 unused_definitions = true
 unused_footnotes = true
@@ -100,27 +98,6 @@ primary = "indigo"
 accent = "indigo"
 toggle.icon = "material/weather-sunny"
 toggle.name = "Switch to system preference"
-
-[project.plugins.mkdocstrings.handlers.python]
-paths = ["src"]
-inventories = ["https://docs.python.org/3/objects.inv"]
-
-[project.plugins.mkdocstrings.handlers.python.options]
-docstring_style = "google"
-docstring_options.ignore_init_summary = true
-filters = ["!^_"]
-heading_level = 2
-members_order = "source"
-merge_init_into_class = true
-separate_signature = true
-show_if_no_docstring = false
-show_root_full_path = false
-show_root_heading = true
-show_signature_annotations = true
-show_source = false
-show_symbol_type_heading = true
-show_symbol_type_toc = true
-signature_crossrefs = false
 
 [project.markdown_extensions]
 admonition = {}

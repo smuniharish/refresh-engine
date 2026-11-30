@@ -43,6 +43,7 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshEvent,
     RefreshMode,
     RefreshRequest,
@@ -133,8 +134,12 @@ async def sample(
 
         events.subscribe(record)
     config = RefreshConfig(max_concurrency=arguments.concurrency)
-    async with RefreshEngine(source, operation, config=config, events=events) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=operation, config=config, events=events
+        )
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         await events.drain()
         durations.clear()
         mode = apply_profile(source, profile)
@@ -142,7 +147,7 @@ async def sample(
         if memory:
             tracemalloc.start()
         started = perf_counter()
-        result = await engine.refresh(mode=mode)
+        result = await engine.refresh(RefreshRequest(mode=mode))
         elapsed = perf_counter() - started
         peak = tracemalloc.get_traced_memory()[1] if memory else None
         if memory:

@@ -5,13 +5,13 @@
       "id": 1,
       "prompt": "We need a custom async database StateStore and tests proving it follows the refresh-engine contract. Which extension surface and contract should we use?",
       "files": ["files/custom_store/store.py"],
-      "expected_output": "Subclass StateStore and use refresh_engine.testing.StateStoreContract, await StateStore.transaction(), and consult installed signatures rather than inventing the contract fixture.",
+      "expected_output": "Subclass StateStore and use refresh_engine.testing.StateStoreContract, await StateStore.transaction(), and implement StateStoreContract.make_store() as an async method returning a fresh store.",
       "assertions": [
         "Routes to refresh-engine-extend",
         "Names StateStore and StateTransaction as ABC extension points",
         "Says StateStore.transaction() is awaited",
         "Uses refresh_engine.testing.StateStoreContract",
-        "Does not invent a database schema or contract setup signature"
+        "Implements async make_store() and does not invent a database schema"
       ]
     },
     {

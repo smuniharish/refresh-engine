@@ -2,9 +2,9 @@
 
 ## Lifecycle events
 
-The engine and the scheduler publish a [`RefreshEvent`][refresh_engine.RefreshEvent]
+The engine and the scheduler publish a [`RefreshEvent`](../api/events.md#refresh_engine.RefreshEvent)
 for every step of their work. Each event carries its
-[`EventKind`][refresh_engine.EventKind], the refresh ID, the affected resource, the
+[`EventKind`](../api/events.md#refresh_engine.EventKind), the refresh ID, the affected resource, the
 request's correlation ID, a UTC timestamp, kind-specific attributes, and, for
 failures, the exception.
 
@@ -35,12 +35,18 @@ Durations are in seconds.
 
 ## Subscribing handlers
 
-Pass an [`AsyncEventPublisher`][refresh_engine.AsyncEventPublisher] to the engine and subscribe
+Pass an [`AsyncEventPublisher`](../api/events.md#refresh_engine.AsyncEventPublisher) to the engine and subscribe
 handlers to it. A handler must be an asynchronous function or an
-[`EventHandler`][refresh_engine.EventHandler] subclass.
+[`EventHandler`](../api/events.md#refresh_engine.EventHandler) subclass.
 
 ```python
-from refresh_engine import EventKind, AsyncEventPublisher, RefreshEngine, RefreshEvent
+from refresh_engine import (
+    AsyncEventPublisher,
+    EventKind,
+    RefreshEngine,
+    RefreshEngineConfig,
+    RefreshEvent,
+)
 
 events = AsyncEventPublisher()
 
@@ -51,7 +57,9 @@ async def alert_on_failure(event: RefreshEvent) -> None:
 
 
 events.subscribe(alert_on_failure)
-engine = RefreshEngine(source, operation, events=events)
+engine = RefreshEngine(
+    RefreshEngineConfig(source=source, operation=operation, events=events)
+)
 ```
 
 The publisher delivers events from a background task, so handlers never slow down
@@ -146,7 +154,7 @@ delivery yet; an interrupted event is not counted while it waits.
 
 ## Structured logging
 
-[`StructlogEventHandler`][refresh_engine.StructlogEventHandler] logs every event
+[`StructlogEventHandler`](../api/observability.md#refresh_engine.StructlogEventHandler) logs every event
 through [structlog](https://www.structlog.org):
 
 ```python
@@ -168,7 +176,7 @@ events.subscribe(StructlogEventHandler())
   renderers.
 
 Every field passes through a redactor first. The default,
-[`default_redactor`][refresh_engine.default_redactor], replaces the values of
+[`default_redactor`](../api/observability.md#refresh_engine.default_redactor), replaces the values of
 credential-like keys, such as `password`, `token`, `api_key`, `authorization`,
 `cookie`, or `dsn`, in any naming style and at any nesting depth. Pass your own
 `redactor` to extend it.
@@ -179,9 +187,9 @@ Exception messages often contain secrets, such as a connection URL with a passwo
 or an HTTP error that echoes a header. Redacting fields does not reach them, so the
 handler renders the exception itself:
 
-- By default, [`redact_exception`][refresh_engine.redact_exception] formats the full
+- By default, [`redact_exception`](../api/observability.md#refresh_engine.redact_exception) formats the full
   traceback, including chained exceptions, exception groups, and notes, and passes
-  it through [`redact_text`][refresh_engine.redact_text]. The exception type, the
+  it through [`redact_text`](../api/observability.md#refresh_engine.redact_text). The exception type, the
   stack, and every non-sensitive part of the message are kept.
 - `redact_text` removes values of credential-like keys written as `key=value`,
   `key: value`, or quoted JSON and Python mappings, credentials of `Bearer`,
@@ -206,8 +214,8 @@ other ways.
 
 ## Metrics
 
-[`MetricsEventHandler`][refresh_engine.MetricsEventHandler] turns events into
-counters and observations on any [`MetricsSink`][refresh_engine.MetricsSink]:
+[`MetricsEventHandler`](../api/observability.md#refresh_engine.MetricsEventHandler) turns events into
+counters and observations on any [`MetricsSink`](../api/contracts.md#refresh_engine.MetricsSink):
 
 | Metric | Kind | Attributes |
 | --- | --- | --- |
@@ -219,14 +227,14 @@ counters and observations on any [`MetricsSink`][refresh_engine.MetricsSink]:
 | `refresh_engine.snapshot.failures` | counter | `phase` |
 | `refresh_engine.scheduler.failures` | counter | — |
 
-A custom sink subclasses [`MetricsSink`][refresh_engine.MetricsSink] and implements
+A custom sink subclasses [`MetricsSink`](../api/contracts.md#refresh_engine.MetricsSink) and implements
 asynchronous `increment()` and `observe()` methods. For example, the optional
 OpenTelemetry integration provides an event handler that records metrics and spans:
 import `OpenTelemetryEventHandler` from `refresh_engine.otel`.
 
 ```python
 from opentelemetry import metrics, trace
-from refresh_engine import AsyncEventPublisher
+from refresh_engine import AsyncEventPublisher, RefreshEngine, RefreshEngineConfig
 
 # OpenTelemetryEventHandler is provided by refresh_engine.otel.
 
@@ -237,14 +245,17 @@ events.subscribe(
         meter=metrics.get_meter("refresh_engine"),
     )
 )
-engine = RefreshEngine(source, operation, events=events)
+engine = RefreshEngine(
+    RefreshEngineConfig(source=source, operation=operation, events=events)
+)
 ```
 
-Install the optional dependencies with `pip install refresh-engine[otel]`. The
-handler uses the supplied tracer and meter; your application configures and shuts
-down the OpenTelemetry providers and exporters.
+Install the optional dependency with `pip install refresh-engine[otel]`, which adds
+the OpenTelemetry API only. The handler uses the supplied tracer and meter; your
+application installs, configures, and shuts down the OpenTelemetry SDK, providers,
+and exporters.
 
-The [`OpenTelemetryEventHandler`][refresh_engine.otel.OpenTelemetryEventHandler]
+The [`OpenTelemetryEventHandler`](../api/observability.md#refresh_engine.otel.OpenTelemetryEventHandler)
 creates one span per refresh and resource operation and reports the metrics above.
 By default, spans carry only bounded attributes and the generated refresh ID. Pass
 `record_identifiers=True` to also record resource and correlation IDs on spans;
@@ -281,7 +292,7 @@ the identities of events that still exist.
 If you implement your own sink, both methods must be asynchronous; the API reference
 documents their signatures.
 
-[`InMemoryMetrics`][refresh_engine.InMemoryMetrics] is a thread-safe sink for tests
+[`InMemoryMetrics`](../api/observability.md#refresh_engine.InMemoryMetrics) is a thread-safe sink for tests
 and small deployments.
 
 ## Example

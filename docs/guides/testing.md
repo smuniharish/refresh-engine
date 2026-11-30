@@ -17,12 +17,13 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshOperation,
     RefreshRequest,
     RefreshStatus,
     Resource,
-    ResourceSource,
     ResourceSnapshot,
+    ResourceSource,
 )
 
 
@@ -64,18 +65,20 @@ async def test_a_failed_write_is_retried_by_the_next_refresh() -> None:
     source = FakeSource({"a": "1", "b": "1"})
     destination = FakeDestination()
     config = RefreshConfig(max_concurrency=1)
-    async with RefreshEngine(source, destination, config=config) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=destination, config=config)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
 
         source.contents["b"] = "2"
         destination.broken.add("b")
-        failed = await engine.refresh()
+        failed = await engine.refresh(RefreshRequest())
         assert failed.status is RefreshStatus.PARTIAL
         assert failed.errors[0].resource_id == "b"
         assert destination.rows["b"] == "1"
 
         destination.broken.clear()
-        retried = await engine.refresh()
+        retried = await engine.refresh(RefreshRequest())
         assert retried.status is RefreshStatus.SUCCESS
         assert retried.modified_count == 1
         assert destination.rows == {"a": "1", "b": "2"}
@@ -89,7 +92,7 @@ test as an `async def` function and drop the `asyncio.run` call.
 
 ## Assert on results
 
-[`RefreshResult`][refresh_engine.RefreshResult] counts are the most precise
+[`RefreshResult`](../api/models.md#refresh_engine.RefreshResult) counts are the most precise
 assertions:
 
 | Assert | To verify |
@@ -106,7 +109,14 @@ Subscribe a recording handler to check the exact lifecycle, or the attributes yo
 logs and dashboards rely on:
 
 ```python
-from refresh_engine import EventKind, AsyncEventPublisher, RefreshEngine, RefreshEvent
+from refresh_engine import (
+    AsyncEventPublisher,
+    EventKind,
+    RefreshEngine,
+    RefreshEngineConfig,
+    RefreshEvent,
+    RefreshRequest,
+)
 
 events = AsyncEventPublisher()
 received: list[RefreshEvent] = []
@@ -118,8 +128,10 @@ async def record(event: RefreshEvent) -> None:
 
 events.subscribe(record)
 
-async with RefreshEngine(source, operation, events=events) as engine:
-    await engine.refresh()
+async with RefreshEngine(
+    RefreshEngineConfig(source=source, operation=operation, events=events)
+) as engine:
+    await engine.refresh(RefreshRequest())
 
 kinds = [event.kind for event in received]
 assert kinds[0] is EventKind.REFRESH_STARTED
@@ -129,7 +141,7 @@ assert kinds[-1] is EventKind.REFRESH_COMPLETED
 ## Tips
 
 - Set `max_concurrency=1` when a test depends on the order of operations.
-- Share one [`InMemoryStateStore`][refresh_engine.InMemoryStateStore] between two
+- Share one [`InMemoryStateStore`](../api/stores.md#refresh_engine.InMemoryStateStore) between two
   engines to simulate a restart.
 - Coordinate concurrency tests with `asyncio.Event` objects instead of sleeps.
 - Test the reliability of cheap indicators: a change to anything your fingerprint

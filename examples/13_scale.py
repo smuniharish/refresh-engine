@@ -6,6 +6,7 @@ from refresh_engine import (
     DiscoveryResult,
     PlanAction,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -48,14 +49,16 @@ async def publish(
 
 async def main() -> None:
     catalog = Catalog(10_000)
-    async with RefreshEngine(catalog, publish) as engine:
-        initial = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=catalog, operation=publish)
+    ) as engine:
+        initial = await engine.refresh(RefreshRequest())
         print(f"initial: refreshed={initial.refreshed_count}, reads={catalog.reads}")
 
         catalog.reads = 0
         for index in range(0, 10_000, 1_000):
             catalog.revisions[index] += 1
-        update = await engine.refresh()
+        update = await engine.refresh(RefreshRequest())
         print(
             f"update:  refreshed={update.refreshed_count}, reads={catalog.reads}, "
             f"unchanged={update.unchanged_count}"

@@ -8,7 +8,7 @@
     {"query": "our async event handler needs the queued refresh publisher", "should_trigger": true, "split": "train"},
     {"query": "connect an async resource source and operation to refresh-engine", "should_trigger": true, "split": "train"},
     {"query": "refresh_engine.otel.OpenTelemetryEventHandler is missing after install", "should_trigger": true, "split": "validation"},
-    {"query": "what is the direct async engine.submit pattern?", "should_trigger": true, "split": "validation"},
+    {"query": "what is the direct async engine.refresh(request) pattern?", "should_trigger": true, "split": "validation"},
     {"query": "keep embeddings refreshed from an async source using refresh-engine", "should_trigger": true, "split": "validation"},
     {"query": "wire refresh-engine events into an async event handler", "should_trigger": true, "split": "validation"},
     {"query": "implement a custom StateStore for refresh-engine and pass its contract", "should_trigger": false, "split": "train"},

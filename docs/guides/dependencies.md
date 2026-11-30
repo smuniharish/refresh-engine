@@ -34,9 +34,9 @@ directly or transitively, on a changed or deleted resource. These resources are
 reported in `impacted_count`.
 
 ```python
-from refresh_engine import RefreshMode
+from refresh_engine import RefreshMode, RefreshRequest
 
-result = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
+result = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
 print(result.modified_count, result.impacted_count)
 ```
 
@@ -66,7 +66,7 @@ the next refresh retries them automatically, in any mode.
 ## Cycles
 
 Dependency cycles cannot be ordered. The resources in a cycle fail with a
-[`DependencyCycleError`][refresh_engine.DependencyCycleError] issue that shows the
+[`DependencyCycleError`](../api/errors.md#refresh_engine.DependencyCycleError) issue that shows the
 cycle, for example `dependency cycle detected: schema -> views -> tables -> schema`,
 and their dependents are skipped. Every other resource is refreshed normally. A
 resource that depends on itself is a cycle of one.

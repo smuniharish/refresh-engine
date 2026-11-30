@@ -13,25 +13,37 @@
 indicator is unchanged. `FULL` and `TARGETED` read a fresh snapshot of every
 resource they refresh.
 
-```python
-from refresh_engine import RefreshMode
+Every refresh runs one [`RefreshRequest`](../api/models.md#refresh_engine.RefreshRequest); its mode
+defaults to `INCREMENTAL`:
 
-await engine.refresh()
-await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
-await engine.refresh(mode=RefreshMode.FULL)
+```python
+from refresh_engine import RefreshMode, RefreshRequest
+
+await engine.refresh(RefreshRequest())
+await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
+await engine.refresh(RefreshRequest(mode=RefreshMode.FULL))
 ```
 
 ## Targeted refreshes
 
-Pass resource IDs, a selector, or both. The mode defaults to `TARGETED` when either
-is given:
+Set `mode=RefreshMode.TARGETED` and pass resource IDs, a selector, or both. The
+other modes reject IDs and selectors:
 
 ```python
-from refresh_engine import IDSelector, TagSelector
+from refresh_engine import RefreshMode, RefreshRequest, TagSelector
 
-await engine.refresh(resource_ids=["invoice-17"])
-await engine.refresh(selector=TagSelector("billing"))
-await engine.refresh(resource_ids=["invoice-17"], selector=TagSelector("urgent"))
+invoice = frozenset({"invoice-17"})
+await engine.refresh(RefreshRequest(mode=RefreshMode.TARGETED, resource_ids=invoice))
+await engine.refresh(
+    RefreshRequest(mode=RefreshMode.TARGETED, selector=TagSelector("billing"))
+)
+await engine.refresh(
+    RefreshRequest(
+        mode=RefreshMode.TARGETED,
+        resource_ids=invoice,
+        selector=TagSelector("urgent"),
+    )
+)
 ```
 
 A targeted refresh observes only the targeted resources, so it stays cheap in large
@@ -45,9 +57,9 @@ Selectors decide which discovered resources a targeted refresh includes:
 
 | Selector | Selects |
 | --- | --- |
-| [`IDSelector`][refresh_engine.IDSelector] | Resources with one of the given IDs. |
-| [`TagSelector`][refresh_engine.TagSelector] | Resources whose metadata tags include all (or, with `match_all=False`, any) of the given tags. |
-| [`PredicateSelector`][refresh_engine.PredicateSelector] | Resources for which a function returns a truthy value. |
+| [`IDSelector`](../api/selectors.md#refresh_engine.IDSelector) | Resources with one of the given IDs. |
+| [`TagSelector`](../api/selectors.md#refresh_engine.TagSelector) | Resources whose metadata tags include all (or, with `match_all=False`, any) of the given tags. |
+| [`PredicateSelector`](../api/selectors.md#refresh_engine.PredicateSelector) | Resources for which a function returns a truthy value. |
 
 Combine selectors with `&` (both), `|` (either), and `~` (not):
 
@@ -61,31 +73,35 @@ everything_but_drafts = ~TagSelector("draft")
 billing_or_invoice = TagSelector("billing") | IDSelector(["invoice-17"])
 ```
 
-Subclass [`ResourceSelector`][refresh_engine.ResourceSelector] to implement a
+Subclass [`ResourceSelector`](../api/contracts.md#refresh_engine.ResourceSelector) to implement a
 custom selector; the base class adds the composition operators. A selector that
 matches no discovered resource produces a warning.
 
 ## Requests
 
-`refresh()` builds a [`RefreshRequest`][refresh_engine.RefreshRequest] and submits
-it. Build requests yourself to pass them around, for example from an event
-handler:
+[`RefreshRequest`](../api/models.md#refresh_engine.RefreshRequest) is the single input of
+`engine.refresh()`. It is immutable and validated on construction, so it can be
+built once and passed around, for example from an event handler:
 
 ```python
 from refresh_engine import RefreshMode, RefreshRequest, TriggerSource
 
 request = RefreshRequest(
     mode=RefreshMode.TARGETED,
-    resource_ids={"invoice-17"},
+    resource_ids=frozenset({"invoice-17"}),
     trigger=TriggerSource.EVENT,
     metadata={"webhook": "invoice.updated"},
     correlation_id="evt_8f2a",
 )
-result = await engine.submit(request)
+result = await engine.refresh(request)
 ```
 
 The `trigger`, `metadata`, and `correlation_id` appear in lifecycle events, so logs
-and metrics can tell refreshes apart.
+and metrics can tell refreshes apart. `metadata` is copied and frozen at every depth,
+so later changes to the original mapping never reach the request. Invalid requests,
+such as IDs outside `TARGETED` mode or a `TARGETED` request without IDs or a
+selector, raise [`ConfigurationError`](../api/errors.md#refresh_engine.ConfigurationError) when the
+request is created.
 
 ## Example
 

@@ -7,7 +7,11 @@ from pathlib import Path
 from common import DictionarySource, Recorder
 from sqlite_store import SQLiteStateStore
 
-from refresh_engine import RefreshEngine
+from refresh_engine import (
+    RefreshEngine,
+    RefreshEngineConfig,
+    RefreshRequest,
+)
 
 
 async def run_process(database: Path, contents: dict[str, int]) -> str:
@@ -15,8 +19,10 @@ async def run_process(database: Path, contents: dict[str, int]) -> str:
     operation = Recorder()
     source = DictionarySource(contents)
     store = SQLiteStateStore(database)
-    async with RefreshEngine(source, operation, store=store) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, store=store)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     return f"{result.status}, operations: {operation.take()}"
 
 

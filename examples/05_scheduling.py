@@ -7,6 +7,7 @@ from common import DictionarySource, Recorder
 from refresh_engine import (
     AsyncScheduler,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshRequest,
     RefreshResult,
     TriggerSource,
@@ -15,11 +16,15 @@ from refresh_engine import (
 
 async def main() -> None:
     source = DictionarySource({"alpha": 1})
-    async with RefreshEngine(source, Recorder()) as engine:
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=Recorder())
+    ) as engine:
         completed = asyncio.Event()
 
         async def scheduled_refresh() -> RefreshResult:
-            result = await engine.refresh(trigger=TriggerSource.SCHEDULED)
+            result = await engine.refresh(
+                RefreshRequest(trigger=TriggerSource.SCHEDULED)
+            )
             completed.set()
             return result
 
@@ -31,7 +36,7 @@ async def main() -> None:
             print(f"async scheduler:    state={scheduler.state}")
         print(f"after leaving:      state={scheduler.state}")
 
-        result = await engine.submit(RefreshRequest(trigger=TriggerSource.EXTERNAL))
+        result = await engine.refresh(RefreshRequest(trigger=TriggerSource.EXTERNAL))
         print(
             f"external async job: status={result.status}, "
             f"trigger={result.request.trigger}"

@@ -79,10 +79,11 @@ from refresh_engine import (
     DiscoveryResult,
     PlanAction,
     RefreshEngine,
-    ResourceSource,
+    RefreshEngineConfig,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
+    ResourceSource,
 )
 
 CATALOG = {"apples": 120, "pears": 80}
@@ -113,13 +114,15 @@ async def update_index(
 
 
 async def main() -> None:
-    async with RefreshEngine(InventorySource(), update_index) as engine:
-        first = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=InventorySource(), operation=update_index)
+    ) as engine:
+        first = await engine.refresh(RefreshRequest())
         print(f"{first.status}: refreshed {first.refreshed_count}", SEARCH_INDEX)
 
         CATALOG["pears"] = 75
         del CATALOG["apples"]
-        second = await engine.refresh()
+        second = await engine.refresh(RefreshRequest())
         print(
             f"{second.status}: modified {second.modified_count},"
             f" deleted {second.deleted_count}",
@@ -140,6 +143,16 @@ success: modified 1, deleted 1 {'pears': 75}
 The first refresh records a fingerprint for every resource. The second one
 refreshes only the modified resource and deletes the removed one. `async with`
 closes the engine, which waits for running work and delivers pending events.
+
+The engine API has two typed inputs:
+
+- [`RefreshEngineConfig`](api/engine.md#refresh_engine.RefreshEngineConfig) holds everything the
+  engine is built from: the source and operation, plus an optional fingerprint
+  strategy, state store, [`RefreshConfig`](api/models.md#refresh_engine.RefreshConfig), and event
+  publisher. It is immutable and checks every dependency when it is created.
+- [`RefreshRequest`](api/models.md#refresh_engine.RefreshRequest) describes one refresh: its mode,
+  targets, trigger, metadata, and correlation ID. `engine.refresh(request)` accepts
+  exactly one request and returns a [`RefreshResult`](api/models.md#refresh_engine.RefreshResult).
 
 ## Next steps
 

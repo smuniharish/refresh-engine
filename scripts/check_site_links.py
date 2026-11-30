@@ -1,7 +1,7 @@
 """Fail when the built documentation site has a broken internal link or anchor.
 
-Zensical validates links written in Markdown pages, but not links inside API
-reference pages rendered from docstrings. This scans every built HTML page.
+Zensical validates the links written in Markdown pages. This scans every built
+HTML page as well, including links produced by Markdown extensions and the theme.
 
 Run after a build:
 

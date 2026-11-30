@@ -9,7 +9,7 @@ from refresh_engine import RefreshEngine, RefreshMode, Resource, ResourceSnapsho
 
 | Page | Contents |
 | --- | --- |
-| [Engine](engine.md) | `RefreshEngine` |
+| [Engine](engine.md) | `RefreshEngine` and `RefreshEngineConfig` |
 | [Models and configuration](models.md) | Resources, snapshots, state, requests, results, configuration, and enumerations |
 | [Extension contracts](contracts.md) | Abstract base classes for sources, operations, fingerprints, state, selectors, and metrics |
 | [Fingerprints](fingerprints.md) | Built-in fingerprint strategies and `canonical_digest` |

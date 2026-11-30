@@ -8,15 +8,15 @@ A **resource** is anything your application keeps in sync: a document, a
 configuration entry, a file, a plugin manifest, a database row. Each one is
 identified by a stable, unique `resource_id`.
 
-A **source** implements [`ResourceSource`][refresh_engine.ResourceSource]:
+A **source** implements [`ResourceSource`](api/contracts.md#refresh_engine.ResourceSource):
 
-- `discover()` lists the current resources as [`Resource`][refresh_engine.Resource]
+- `discover()` lists the current resources as [`Resource`](api/models.md#refresh_engine.Resource)
   values, which carry only cheap information: the ID, optional metadata, an optional
   version label, optional dependencies, and an optional cheap change indicator. It
-  returns them in a [`DiscoveryResult`][refresh_engine.DiscoveryResult] together
+  returns them in a [`DiscoveryResult`](api/models.md#refresh_engine.DiscoveryResult) together
   with a `complete` flag.
 - `snapshot(resource)` reads one resource in full and returns a
-  [`ResourceSnapshot`][refresh_engine.ResourceSnapshot] with its content and
+  [`ResourceSnapshot`](api/models.md#refresh_engine.ResourceSnapshot) with its content and
   metadata.
 
 !!! warning "Completeness protects against accidental deletion"
@@ -29,9 +29,9 @@ A **source** implements [`ResourceSource`][refresh_engine.ResourceSource]:
 ## Operations
 
 An **operation** is an asynchronous function or a subclass of
-[`RefreshOperation`][refresh_engine.RefreshOperation]. The engine calls it once per
+[`RefreshOperation`](api/contracts.md#refresh_engine.RefreshOperation). The engine calls it once per
 planned resource with a
-[`PlanAction`][refresh_engine.PlanAction]:
+[`PlanAction`](api/models.md#refresh_engine.PlanAction):
 
 - `REFRESH` passes the discovered resource and its current snapshot;
 - `DELETE` passes a resource that carries only the ID of a resource that a complete
@@ -43,15 +43,15 @@ or a restart can run it again, an operation should be idempotent.
 ## Fingerprints and state
 
 A **fingerprint** is a deterministic digest of a snapshot, produced by a
-[`FingerprintStrategy`][refresh_engine.FingerprintStrategy]. The default
-[`CompositeHash`][refresh_engine.CompositeHash] covers the content, metadata,
+[`FingerprintStrategy`](api/contracts.md#refresh_engine.FingerprintStrategy). The default
+[`CompositeHash`](api/fingerprints.md#refresh_engine.CompositeHash) covers the content, metadata,
 version, version token, and ETag of the snapshot.
 
 After an operation succeeds, the engine stores a
-[`ResourceState`][refresh_engine.ResourceState] for the resource: its fingerprint,
+[`ResourceState`](api/models.md#refresh_engine.ResourceState) for the resource: its fingerprint,
 version, cheap indicator, snapshot metadata, dependencies, and the time of the
-refresh. A [`StateStore`][refresh_engine.StateStore] keeps these states between
-refreshes; the default [`InMemoryStateStore`][refresh_engine.InMemoryStateStore]
+refresh. A [`StateStore`](api/contracts.md#refresh_engine.StateStore) keeps these states between
+refreshes; the default [`InMemoryStateStore`](api/stores.md#refresh_engine.InMemoryStateStore)
 keeps them for the lifetime of the process.
 
 ## Immutable values
@@ -93,7 +93,7 @@ indicator equals the stored one, the stored fingerprint is reused.
 
 ## Refresh modes
 
-A [`RefreshMode`][refresh_engine.RefreshMode] decides which resources receive an
+A [`RefreshMode`](api/models.md#refresh_engine.RefreshMode) decides which resources receive an
 operation:
 
 | Mode | Refreshes |
@@ -107,11 +107,11 @@ See [Refresh modes and targeting](guides/refresh-modes.md).
 
 ## Results, statuses, and issues
 
-Every refresh returns a [`RefreshResult`][refresh_engine.RefreshResult] with counts,
+Every refresh returns a [`RefreshResult`](api/models.md#refresh_engine.RefreshResult) with counts,
 timings, per-operation outcomes, warnings, and issues. Failures are reported in the
 result instead of being raised, each as a
-[`RefreshIssue`][refresh_engine.RefreshIssue] that names the
-[`RefreshPhase`][refresh_engine.RefreshPhase] where it happened.
+[`RefreshIssue`](api/models.md#refresh_engine.RefreshIssue) that names the
+[`RefreshPhase`](api/models.md#refresh_engine.RefreshPhase) where it happened.
 
 | Status | When |
 | --- | --- |
@@ -123,7 +123,7 @@ result instead of being raised, each as a
 
 ## Lifecycle events
 
-The engine publishes a [`RefreshEvent`][refresh_engine.RefreshEvent] at every step
+The engine publishes a [`RefreshEvent`](api/events.md#refresh_engine.RefreshEvent) at every step
 of a refresh. Subscribe handlers to an
-[`AsyncEventPublisher`][refresh_engine.AsyncEventPublisher] to log, measure, or react to
+[`AsyncEventPublisher`](api/events.md#refresh_engine.AsyncEventPublisher) to log, measure, or react to
 refreshes. See [Events, logging, and metrics](guides/observability.md).

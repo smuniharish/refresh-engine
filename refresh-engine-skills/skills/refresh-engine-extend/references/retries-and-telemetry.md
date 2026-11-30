@@ -15,7 +15,8 @@ retry = RetryConfig(retrying=AsyncRetrying(...))
 
 ## OpenTelemetry
 
-Install the optional extra with `pip install "refresh-engine[otel]"`. The
+Install the optional extra with `pip install "refresh-engine[otel]"`; it adds the
+OpenTelemetry API, and the application provides the SDK and exporters. The
 handler is `refresh_engine.otel.OpenTelemetryEventHandler`. Follow the installed
 version's public signatures for construction and registration. Spans omit
 resource and correlation IDs unless `record_identifiers=True` is passed.
@@ -23,6 +24,6 @@ resource and correlation IDs unless `record_identifiers=True` is passed.
 ## Events
 
 Event-handler functions are async. `AsyncEventPublisher` is the queued
-concrete publisher. For custom objects, subclass the matching ABC and inspect
-the installed version's abstract methods. Do not infer queue lifecycle,
-delivery guarantees, or telemetry configuration beyond these facts.
+concrete publisher. For custom objects, subclass the matching ABC; the
+[extension template](../assets/extension_template.py) shows its abstract
+methods.

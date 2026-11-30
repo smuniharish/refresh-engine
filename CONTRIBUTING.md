@@ -15,8 +15,8 @@ uv sync
 ```
 
 `uv sync` creates a virtual environment, installs the package in editable mode, and
-installs the `dev` dependency group, which combines the `test`, `lint`, and `docs`
-groups with release tooling.
+installs the `dev` dependency group, which combines the `test`, `lint`, and `types`
+groups. Add `--group docs` to build the documentation.
 
 ## Project layout
 
@@ -42,8 +42,9 @@ uv run ruff check .
 uv run pyrefly check
 uv run pytest --cov
 uv run python scripts/run_examples.py
+uv run --group docs python scripts/render_api_docs.py --check
 uv run python scripts/check_docs.py
-uv run zensical build --strict
+uv run --group docs zensical build --strict
 ```
 
 - Tests treat warnings as errors, and coverage must stay at 100% of lines and
@@ -78,7 +79,21 @@ uv run python scripts/validate_distribution.py dist --python 3.12 --python 3.15
 - Add a test for every behavior change, and a regression test for every fix.
 - Keep the public API domain-neutral, typed, and documented with Google-style
   docstrings. New public names must be exported from `refresh_engine` and listed
-  in the API reference.
+  in the API reference with an `<!-- api: refresh_engine.Name -->` and
+  `<!-- /api -->` marker pair.
+
+## API reference
+
+The pages in `docs/api/` are rendered from the package's docstrings with
+[griffe](https://github.com/mkdocstrings/griffe). After changing a docstring, a
+signature, or a marker, regenerate them:
+
+```bash
+uv run --group docs python scripts/render_api_docs.py
+```
+
+Text outside the markers is written by hand and preserved. CI fails when a page
+is stale.
 - Preserve the guarantees described in the
   [architecture overview](docs/architecture/overview.md), in particular that
   incomplete discoveries never delete anything and that state advances only for
