@@ -1,0 +1,318 @@
+{
+  "environment": {
+    "refresh_engine": "2.0.0",
+    "commit": "3ad430e9d2ff4a2ba7c6d808927998591a0c080b",
+    "python": "3.15.2",
+    "implementation": "CPython",
+    "platform": "Windows-11-10.0.26100-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+    "logical_cpus": 20,
+    "physical_memory_bytes": 68111441920,
+    "date": "2026-11-30"
+  },
+  "options": {
+    "repeat": 3,
+    "payload_bytes": 1024,
+    "concurrency": 10,
+    "phases": true,
+    "memory": true
+  },
+  "fingerprint_seconds_per_resource": 7.213800039608032e-06,
+  "results": [
+    {
+      "size": 1000,
+      "profile": "unchanged",
+      "repeat": 3,
+      "seconds_median": 0.003789900045376271,
+      "seconds_samples": [
+        0.0036578000290319324,
+        0.0039530000067316,
+        0.003789900045376271
+      ],
+      "status": "success",
+      "refreshed": 0,
+      "unchanged": 1000,
+      "discovery_seconds": 0.001545800012536347,
+      "snapshot_seconds": 0.0010494000161997974,
+      "detection_and_planning_seconds": 0.000188,
+      "peak_memory_bytes": 368967
+    },
+    {
+      "size": 1000,
+      "profile": "one",
+      "repeat": 3,
+      "seconds_median": 0.004666599968913943,
+      "seconds_samples": [
+        0.004874700040090829,
+        0.004301199980545789,
+        0.004666599968913943
+      ],
+      "status": "success",
+      "refreshed": 1,
+      "unchanged": 999,
+      "discovery_seconds": 0.001560900011099875,
+      "snapshot_seconds": 0.0012032000231556594,
+      "execution_seconds": 0.00013979995856061578,
+      "persistence_seconds": 8.839997462928295e-05,
+      "detection_and_planning_seconds": 0.000195,
+      "peak_memory_bytes": 385984
+    },
+    {
+      "size": 1000,
+      "profile": "hundred",
+      "repeat": 3,
+      "seconds_median": 0.007812299998477101,
+      "seconds_samples": [
+        0.007812299998477101,
+        0.008656099962536246,
+        0.007022099976893514
+      ],
+      "status": "success",
+      "refreshed": 100,
+      "unchanged": 900,
+      "discovery_seconds": 0.0015247000264935195,
+      "snapshot_seconds": 0.002765399985946715,
+      "execution_seconds": 0.001525399973616004,
+      "persistence_seconds": 0.00012229999992996454,
+      "detection_and_planning_seconds": 0.000337,
+      "peak_memory_bytes": 528787
+    },
+    {
+      "size": 1000,
+      "profile": "thousand",
+      "repeat": 3,
+      "seconds_median": 0.036645299987867475,
+      "seconds_samples": [
+        0.03805819997796789,
+        0.03361360001144931,
+        0.036645299987867475
+      ],
+      "status": "success",
+      "refreshed": 1000,
+      "unchanged": 0,
+      "discovery_seconds": 0.0016214000061154366,
+      "snapshot_seconds": 0.013044500024989247,
+      "execution_seconds": 0.016273200046271086,
+      "persistence_seconds": 0.0003114000428467989,
+      "detection_and_planning_seconds": 0.001196,
+      "peak_memory_bytes": 1639927
+    },
+    {
+      "size": 1000,
+      "profile": "full",
+      "repeat": 3,
+      "seconds_median": 0.03507059998810291,
+      "seconds_samples": [
+        0.04371609998634085,
+        0.0343703999533318,
+        0.03507059998810291
+      ],
+      "status": "success",
+      "refreshed": 1000,
+      "unchanged": 1000,
+      "discovery_seconds": 0.0013765000039711595,
+      "snapshot_seconds": 0.01191499998094514,
+      "execution_seconds": 0.015346899977885187,
+      "persistence_seconds": 0.0004430999979376793,
+      "detection_and_planning_seconds": 0.001163,
+      "peak_memory_bytes": 1639927
+    },
+    {
+      "size": 10000,
+      "profile": "unchanged",
+      "repeat": 3,
+      "seconds_median": 0.040045699977781624,
+      "seconds_samples": [
+        0.03702720004366711,
+        0.042604500020388514,
+        0.040045699977781624
+      ],
+      "status": "success",
+      "refreshed": 0,
+      "unchanged": 10000,
+      "discovery_seconds": 0.016061700007412583,
+      "snapshot_seconds": 0.013283100037369877,
+      "detection_and_planning_seconds": 0.001977,
+      "peak_memory_bytes": 3671399
+    },
+    {
+      "size": 10000,
+      "profile": "one",
+      "repeat": 3,
+      "seconds_median": 0.041824999963864684,
+      "seconds_samples": [
+        0.041824999963864684,
+        0.044992499984800816,
+        0.03579420002643019
+      ],
+      "status": "success",
+      "refreshed": 1,
+      "unchanged": 9999,
+      "discovery_seconds": 0.016247699968516827,
+      "snapshot_seconds": 0.013972499989904463,
+      "execution_seconds": 0.00014919997192919254,
+      "persistence_seconds": 0.0014059999957680702,
+      "detection_and_planning_seconds": 0.002018,
+      "peak_memory_bytes": 3672544
+    },
+    {
+      "size": 10000,
+      "profile": "hundred",
+      "repeat": 3,
+      "seconds_median": 0.04110689996741712,
+      "seconds_samples": [
+        0.05566950002685189,
+        0.04110689996741712,
+        0.036411000008229166
+      ],
+      "status": "success",
+      "refreshed": 100,
+      "unchanged": 9900,
+      "discovery_seconds": 0.014482300030067563,
+      "snapshot_seconds": 0.013400900003034621,
+      "execution_seconds": 0.0025667999871075153,
+      "persistence_seconds": 0.0010509000276215374,
+      "detection_and_planning_seconds": 0.001854,
+      "peak_memory_bytes": 3771571
+    },
+    {
+      "size": 10000,
+      "profile": "thousand",
+      "repeat": 3,
+      "seconds_median": 0.0818299000384286,
+      "seconds_samples": [
+        0.07101529999636114,
+        0.09529199998360127,
+        0.0818299000384286
+      ],
+      "status": "success",
+      "refreshed": 1000,
+      "unchanged": 9000,
+      "discovery_seconds": 0.014855000015813857,
+      "snapshot_seconds": 0.030582599982153624,
+      "execution_seconds": 0.017395199974998832,
+      "persistence_seconds": 0.0017435000045225024,
+      "detection_and_planning_seconds": 0.003271,
+      "peak_memory_bytes": 4796051
+    },
+    {
+      "size": 10000,
+      "profile": "full",
+      "repeat": 3,
+      "seconds_median": 0.38133420003578067,
+      "seconds_samples": [
+        0.41471480001928285,
+        0.38133420003578067,
+        0.3767587000038475
+      ],
+      "status": "success",
+      "refreshed": 10000,
+      "unchanged": 10000,
+      "discovery_seconds": 0.015344199957326055,
+      "snapshot_seconds": 0.15024039999116212,
+      "execution_seconds": 0.158023800002411,
+      "persistence_seconds": 0.004885900008957833,
+      "detection_and_planning_seconds": 0.01176,
+      "peak_memory_bytes": 15560331
+    },
+    {
+      "size": 100000,
+      "profile": "unchanged",
+      "repeat": 3,
+      "seconds_median": 0.5525917999912053,
+      "seconds_samples": [
+        0.8697125999606214,
+        0.5525917999912053,
+        0.49091909994604066
+      ],
+      "status": "success",
+      "refreshed": 0,
+      "unchanged": 100000,
+      "discovery_seconds": 0.21144859999185428,
+      "snapshot_seconds": 0.23260129999835044,
+      "detection_and_planning_seconds": 0.029205,
+      "peak_memory_bytes": 39185911
+    },
+    {
+      "size": 100000,
+      "profile": "one",
+      "repeat": 3,
+      "seconds_median": 0.5304325000033714,
+      "seconds_samples": [
+        0.5327705999952741,
+        0.4741155000519939,
+        0.5304325000033714
+      ],
+      "status": "success",
+      "refreshed": 1,
+      "unchanged": 99999,
+      "discovery_seconds": 0.1829876999836415,
+      "snapshot_seconds": 0.19737680000253022,
+      "execution_seconds": 0.00018159998580813408,
+      "persistence_seconds": 0.02679189998889342,
+      "detection_and_planning_seconds": 0.030365,
+      "peak_memory_bytes": 41561696
+    },
+    {
+      "size": 100000,
+      "profile": "hundred",
+      "repeat": 3,
+      "seconds_median": 0.4730577999725938,
+      "seconds_samples": [
+        0.5198870999738574,
+        0.42579060001298785,
+        0.4730577999725938
+      ],
+      "status": "success",
+      "refreshed": 100,
+      "unchanged": 99900,
+      "discovery_seconds": 0.16192109999246895,
+      "snapshot_seconds": 0.1813937000115402,
+      "execution_seconds": 0.001831499976105988,
+      "persistence_seconds": 0.023548000026494265,
+      "detection_and_planning_seconds": 0.026561,
+      "peak_memory_bytes": 41705247
+    },
+    {
+      "size": 100000,
+      "profile": "thousand",
+      "repeat": 3,
+      "seconds_median": 0.4634756000014022,
+      "seconds_samples": [
+        0.4316969999927096,
+        0.5170219000428915,
+        0.4634756000014022
+      ],
+      "status": "success",
+      "refreshed": 1000,
+      "unchanged": 99000,
+      "discovery_seconds": 0.15295140002854168,
+      "snapshot_seconds": 0.18122269999003038,
+      "execution_seconds": 0.014989799994509667,
+      "persistence_seconds": 0.02055259997723624,
+      "detection_and_planning_seconds": 0.025563,
+      "peak_memory_bytes": 42816451
+    },
+    {
+      "size": 100000,
+      "profile": "full",
+      "repeat": 3,
+      "seconds_median": 5.964753600012045,
+      "seconds_samples": [
+        4.957651699951384,
+        6.518857299990486,
+        5.964753600012045
+      ],
+      "status": "success",
+      "refreshed": 100000,
+      "unchanged": 100000,
+      "discovery_seconds": 0.20045260002370924,
+      "snapshot_seconds": 2.376843200006988,
+      "execution_seconds": 2.0844781000050716,
+      "persistence_seconds": 0.134563600004185,
+      "detection_and_planning_seconds": 0.150058,
+      "peak_memory_bytes": 164584263
+    }
+  ]
+}
