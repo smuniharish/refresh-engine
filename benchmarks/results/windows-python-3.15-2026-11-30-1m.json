@@ -1,0 +1,76 @@
+{
+  "environment": {
+    "refresh_engine": "2.0.0",
+    "commit": "3ad430e9d2ff4a2ba7c6d808927998591a0c080b",
+    "python": "3.15.2",
+    "implementation": "CPython",
+    "platform": "Windows-11-10.0.26100-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+    "logical_cpus": 20,
+    "physical_memory_bytes": 68111441920,
+    "date": "2026-11-30"
+  },
+  "options": {
+    "repeat": 1,
+    "payload_bytes": 1024,
+    "concurrency": 10,
+    "phases": true,
+    "memory": true
+  },
+  "fingerprint_seconds_per_resource": 5.924700002651661e-06,
+  "results": [
+    {
+      "size": 1000000,
+      "profile": "unchanged",
+      "repeat": 1,
+      "seconds_median": 5.617484199989121,
+      "seconds_samples": [
+        5.617484199989121
+      ],
+      "status": "success",
+      "refreshed": 0,
+      "unchanged": 1000000,
+      "discovery_seconds": 1.6711509000160731,
+      "snapshot_seconds": 3.0984946000389755,
+      "detection_and_planning_seconds": 0.266461,
+      "peak_memory_bytes": 368967743
+    },
+    {
+      "size": 1000000,
+      "profile": "thousand",
+      "repeat": 1,
+      "seconds_median": 8.123583300039172,
+      "seconds_samples": [
+        8.123583300039172
+      ],
+      "status": "success",
+      "refreshed": 1000,
+      "unchanged": 999000,
+      "discovery_seconds": 2.064891699992586,
+      "snapshot_seconds": 4.185413900006097,
+      "execution_seconds": 0.01763979997485876,
+      "persistence_seconds": 0.5160312000080012,
+      "detection_and_planning_seconds": 0.390166,
+      "peak_memory_bytes": 390815731
+    },
+    {
+      "size": 1000000,
+      "profile": "full",
+      "repeat": 1,
+      "seconds_median": 62.99712509999517,
+      "seconds_samples": [
+        62.99712509999517
+      ],
+      "status": "success",
+      "refreshed": 1000000,
+      "unchanged": 1000000,
+      "discovery_seconds": 2.2942694000084884,
+      "snapshot_seconds": 25.016070800018497,
+      "execution_seconds": 19.23702170001343,
+      "persistence_seconds": 2.3154316000291146,
+      "detection_and_planning_seconds": 5.837252,
+      "peak_memory_bytes": 1588829911
+    }
+  ]
+}
