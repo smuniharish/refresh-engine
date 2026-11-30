@@ -8,6 +8,7 @@ from refresh_engine import (
     DiscoveryResult,
     PlanAction,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshOperation,
     RefreshRequest,
     Resource,
@@ -87,10 +88,12 @@ class AuditedTransaction(StateTransaction):
 
 async def main() -> None:
     flags, cache, store = FeatureFlags(), EdgeCache(), AuditedStore()
-    async with RefreshEngine(flags, cache, store=store) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=flags, operation=cache, store=store)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         flags.flags["new-checkout"] = True
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     print(f"cache:     {cache.cache}")
     print(f"refreshed: {result.refreshed_count}, committed changes: {store.committed}")
 

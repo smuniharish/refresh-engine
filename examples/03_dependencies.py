@@ -8,6 +8,7 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshMode,
     RefreshOperation,
     RefreshRequest,
@@ -52,28 +53,32 @@ async def main() -> None:
     )
     publisher = Publisher()
     config = RefreshConfig(max_concurrency=4)
-    async with RefreshEngine(source, publisher, config=config) as engine:
-        first = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=publisher, config=config)
+    ) as engine:
+        first = await engine.refresh(RefreshRequest())
         print(f"dependency order: {publisher.take()} -> {first.status}")
 
         source.contents["schema"] = 2
         publisher.broken = {"tables"}
-        failed = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
+        failed = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
         print(f"tables fails:     {publisher.take()} -> {failed.status}")
         for issue in failed.errors:
             print(f"                  {issue.resource_id}: {issue.message}")
 
         publisher.broken.clear()
-        retried = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
+        retried = await engine.refresh(
+            RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE)
+        )
         print(f"retry:            {publisher.take()} -> {retried.status}")
 
         del source.contents["reports"]
-        deleted = await engine.refresh()
+        deleted = await engine.refresh(RefreshRequest())
         print(f"deletion:         {publisher.take()} -> {deleted.status}")
 
         source.dependencies["schema"] = {"views"}
         source.contents["schema"] = 3
-        cyclic = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
+        cyclic = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
         print(f"cycle:            {publisher.take()} -> {cyclic.status}")
         print(f"                  {cyclic.errors[0].message}")
 

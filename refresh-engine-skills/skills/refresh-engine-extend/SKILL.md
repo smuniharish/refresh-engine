@@ -8,18 +8,19 @@ description: >-
   refresh-engine for ordinary application integration and async submission.
 license: Apache-2.0
 compatibility: >-
-  Python 3.12 or newer with refresh-engine 1.1.0 installed. OpenTelemetry
+  Python 3.12 or newer with refresh-engine 2.0.0 installed. OpenTelemetry
   integration is optional through refresh-engine[otel].
 metadata:
-  version: "1.1.0"
+  version: "2.0.0"
   documentation: "https://refresh-engine.readthedocs.io/"
 ---
 
 # Extending refresh-engine
 
-This skill covers the extension surface of refresh-engine 1.1.0. The
-API and code may still be settling; use the installed package's public
-signatures as the authority.
+This skill covers the extension surface of refresh-engine 2.0.0. Every
+extension point is an abstract base class; the
+[extension template](./assets/extension_template.py) implements each one with its
+exact abstract signatures.
 
 ## Task routes
 
@@ -31,8 +32,8 @@ signatures as the authority.
 
 ## Extension workflow
 
-1. Find the ABC that corresponds to the integration. Implement its public
-   abstract members from the installed package.
+1. Find the ABC that corresponds to the integration and implement its abstract
+   members with the signatures shown in the extension template.
 2. Use a plain async function for an operation or event handler when that is
    sufficient. Other extension objects subclass their ABC.
 3. Await `StateStore.transaction()`; implement `MetricsSink` writes and event
@@ -44,8 +45,8 @@ signatures as the authority.
 
 ## Templates and references
 
-- [ABC integration template](./assets/extension_template.py): extension-point
-  checklist without assumed method signatures.
+- [ABC integration template](./assets/extension_template.py): every extension
+  ABC implemented with its exact abstract signatures.
 - [Store contract test template](./assets/store_contract_test.py): starting
   point for a `StateStoreContract` test.
 - [Extension-point guide](./references/extension-points.md)

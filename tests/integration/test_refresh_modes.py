@@ -10,7 +10,9 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshMode,
+    RefreshRequest,
     RefreshStatus,
     Resource,
     ResourceSnapshot,
@@ -24,8 +26,12 @@ DELETE = PlanAction.DELETE
 
 async def test_first_refresh_adds_and_refreshes_every_resource() -> None:
     operation = RecordingOperation()
-    async with RefreshEngine(FakeSource({"a": 1, "b": 2, "c": 3}), operation) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1, "b": 2, "c": 3}), operation=operation
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.SUCCESS
     assert result.request.mode is RefreshMode.INCREMENTAL
     assert (result.discovered_count, result.added_count) == (3, 3)
@@ -46,10 +52,12 @@ async def test_first_refresh_adds_and_refreshes_every_resource() -> None:
 async def test_unchanged_resources_are_skipped() -> None:
     source = FakeSource({"a": 1, "b": 2})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.SUCCESS
     assert (result.unchanged_count, result.skipped_count, result.refreshed_count) == (
         2,
@@ -63,12 +71,14 @@ async def test_unchanged_resources_are_skipped() -> None:
 async def test_only_the_changed_resource_is_refreshed_among_ten_thousand() -> None:
     source = FakeSource({str(index): index for index in range(10_000)}, cheap=True)
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        first = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        first = await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.snapshot_calls.clear()
         source.values["5000"] = "changed"
-        second = await engine.refresh()
+        second = await engine.refresh(RefreshRequest())
     assert first.refreshed_count == 10_000
     assert (second.modified_count, second.unchanged_count) == (1, 9_999)
     assert second.refreshed_count == 1
@@ -80,20 +90,24 @@ async def test_reliable_cheap_indicator_skips_snapshots_of_unchanged_resources()
     None
 ):
     source = FakeSource({"a": 1, "b": 2}, cheap=True)
-    async with RefreshEngine(source, RecordingOperation()) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=RecordingOperation())
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         source.snapshot_calls.clear()
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert source.snapshot_calls == []
     assert result.unchanged_count == 2
 
 
 async def test_unreliable_resources_are_always_snapshotted() -> None:
     source = FakeSource({"a": 1})
-    async with RefreshEngine(source, RecordingOperation()) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=RecordingOperation())
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         source.snapshot_calls.clear()
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     assert source.snapshot_calls == ["a"]
 
 
@@ -105,11 +119,13 @@ async def test_cheap_match_keeps_dependencies_declared_only_by_snapshots() -> No
         cheap=True,
     )
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
-        result = await engine.refresh()
-        state = (await engine.store.load_all())["derived"]
+        result = await engine.refresh(RefreshRequest())
+        state = (await engine.config.store.load_all())["derived"]
     assert result.unchanged_count == 2
     assert result.dependency_changed_count == 0
     assert operation.calls == []
@@ -119,12 +135,14 @@ async def test_cheap_match_keeps_dependencies_declared_only_by_snapshots() -> No
 async def test_dependency_change_declared_by_discovery_is_detected() -> None:
     source = FakeSource({"a": 1, "b": 1}, cheap=True)
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.dependencies["b"] = {"a"}
-        result = await engine.refresh()
-        state = (await engine.store.load_all())["b"]
+        result = await engine.refresh(RefreshRequest())
+        state = (await engine.config.store.load_all())["b"]
     assert result.dependency_changed_count == 1
     assert operation.calls == [(REFRESH, "b")]
     assert state.dependencies == {"a"}
@@ -133,11 +151,13 @@ async def test_dependency_change_declared_by_discovery_is_detected() -> None:
 async def test_full_refresh_reads_and_refreshes_every_resource() -> None:
     source = FakeSource({"a": 1, "b": 2}, cheap=True)
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.snapshot_calls.clear()
-        result = await engine.refresh(mode=RefreshMode.FULL)
+        result = await engine.refresh(RefreshRequest(mode=RefreshMode.FULL))
     assert result.refreshed_count == 2
     assert result.unchanged_count == 2
     assert result.skipped_count == 0
@@ -148,11 +168,15 @@ async def test_full_refresh_reads_and_refreshes_every_resource() -> None:
 async def test_targeted_refresh_by_ids_ignores_change_and_other_resources() -> None:
     source = FakeSource({"a": 1, "b": 2, "c": 3})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.snapshot_calls.clear()
-        result = await engine.refresh(resource_ids="b")
+        result = await engine.refresh(
+            RefreshRequest(mode=RefreshMode.TARGETED, resource_ids=frozenset({"b"}))
+        )
     assert result.request.mode is RefreshMode.TARGETED
     assert operation.calls == [(REFRESH, "b")]
     assert source.snapshot_calls == ["b"]
@@ -168,8 +192,16 @@ async def test_targeted_refresh_combines_ids_and_selector() -> None:
         {"a": 1, "b": 2, "c": 3, "d": 4}, tags={"c": ["hot"], "d": ["hot", "x"]}
     )
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        result = await engine.refresh(resource_ids=["a"], selector=TagSelector(["hot"]))
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        result = await engine.refresh(
+            RefreshRequest(
+                mode=RefreshMode.TARGETED,
+                resource_ids=frozenset({"a"}),
+                selector=TagSelector(["hot"]),
+            )
+        )
     assert sorted(operation.ids()) == ["a", "c", "d"]
     assert result.skipped_count == 1
 
@@ -177,12 +209,18 @@ async def test_targeted_refresh_combines_ids_and_selector() -> None:
 async def test_targeted_refresh_reports_unknown_ids_and_deletes_missing_ones() -> None:
     source = FakeSource({"a": 1, "gone": 2})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         del source.values["gone"]
-        result = await engine.refresh(resource_ids=["gone", "ghost"])
-        states = await engine.store.load_all()
+        result = await engine.refresh(
+            RefreshRequest(
+                mode=RefreshMode.TARGETED, resource_ids=frozenset({"gone", "ghost"})
+            )
+        )
+        states = await engine.config.store.load_all()
     assert operation.calls == [(DELETE, "gone")]
     assert result.deleted_count == 1
     assert result.warnings == ("targeted resources were not discovered: 'ghost'",)
@@ -191,16 +229,27 @@ async def test_targeted_refresh_reports_unknown_ids_and_deletes_missing_ones() -
 
 async def test_targeted_selector_matching_nothing_warns() -> None:
     operation = RecordingOperation()
-    async with RefreshEngine(FakeSource({"a": 1}), operation) as engine:
-        result = await engine.refresh(selector=TagSelector("missing"))
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=operation)
+    ) as engine:
+        result = await engine.refresh(
+            RefreshRequest(mode=RefreshMode.TARGETED, selector=TagSelector("missing"))
+        )
     assert result.status is RefreshStatus.SUCCESS
     assert result.warnings == ("the selector matched no discovered resources",)
     assert operation.calls == []
 
 
 async def test_targeted_refresh_lists_at_most_five_unknown_ids() -> None:
-    async with RefreshEngine(FakeSource({}), RecordingOperation()) as engine:
-        result = await engine.refresh(resource_ids=[f"x{index}" for index in range(7)])
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({}), operation=RecordingOperation())
+    ) as engine:
+        result = await engine.refresh(
+            RefreshRequest(
+                mode=RefreshMode.TARGETED,
+                resource_ids=frozenset({f"x{index}" for index in range(7)}),
+            )
+        )
     assert result.warnings[0] == (
         "targeted resources were not discovered: "
         "'x0', 'x1', 'x2', 'x3', 'x4' and 2 more"
@@ -212,12 +261,14 @@ async def test_dependency_aware_refresh_follows_dependency_order() -> None:
         {"A": 1, "B": 1, "C": 1}, dependencies={"A": {"B"}, "B": {"C"}}, cheap=True
     )
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.snapshot_calls.clear()
         source.values["C"] = 2
-        result = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
+        result = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
     assert operation.ids() == ["C", "B", "A"]
     assert (result.modified_count, result.impacted_count) == (1, 2)
     assert result.skipped_count == 0
@@ -227,11 +278,13 @@ async def test_dependency_aware_refresh_follows_dependency_order() -> None:
 async def test_incremental_refresh_does_not_refresh_dependents() -> None:
     source = FakeSource({"A": 1, "B": 1}, dependencies={"A": {"B"}})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.values["B"] = 2
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert operation.ids() == ["B"]
     assert result.impacted_count == 0
 
@@ -239,12 +292,14 @@ async def test_incremental_refresh_does_not_refresh_dependents() -> None:
 async def test_dependency_aware_refresh_ignores_undiscovered_dependents() -> None:
     source = FakeSource({"base": 1, "derived": 1}, dependencies={"derived": {"base"}})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.values = {"base": 2}
         source.complete = False
-        result = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
+        result = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
     assert operation.ids() == ["base"]
     assert result.impacted_count == 0
     assert result.deleted_count == 0
@@ -256,12 +311,14 @@ async def test_deleted_dependency_runs_before_its_dependents() -> None:
     )
     operation = RecordingOperation()
     async with RefreshEngine(
-        source, operation, config=RefreshConfig(max_concurrency=1)
+        RefreshEngineConfig(
+            source=source, operation=operation, config=RefreshConfig(max_concurrency=1)
+        )
     ) as engine:
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         del source.values["base"]
-        result = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
+        result = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
     assert operation.calls == [(DELETE, "base"), (REFRESH, "mid"), (REFRESH, "top")]
     assert (result.deleted_count, result.impacted_count) == (1, 2)
 
@@ -269,23 +326,27 @@ async def test_deleted_dependency_runs_before_its_dependents() -> None:
 async def test_dependents_are_deleted_before_their_dependencies() -> None:
     source = FakeSource({"base": 1, "top": 1}, dependencies={"top": {"base"}})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.values = {}
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert operation.calls == [(DELETE, "top"), (DELETE, "base")]
     assert result.deleted_count == 2
-    assert await engine.store.load_all() == {}
+    assert await engine.config.store.load_all() == {}
 
 
 async def test_deletion_receives_a_lightweight_resource_without_snapshot() -> None:
     source = FakeSource({"a": 1})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         source.values = {}
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     assert operation.calls[-1] == (DELETE, "a")
     assert operation.snapshots["a"] is None
 
@@ -293,12 +354,14 @@ async def test_deletion_receives_a_lightweight_resource_without_snapshot() -> No
 async def test_incomplete_discovery_never_infers_deletions() -> None:
     source = FakeSource({"a": 1, "b": 2})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         source.values = {"a": 1}
         source.complete = False
-        result = await engine.refresh()
-        states = await engine.store.load_all()
+        result = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert result.deleted_count == 0
     assert set(states) == {"a", "b"}
     assert result.warnings == (
@@ -313,9 +376,11 @@ async def test_dependency_cycle_fails_only_affected_resources() -> None:
         dependencies={"a": {"b"}, "b": {"a"}, "d": {"a"}},
     )
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        result = await engine.refresh()
-        states = await engine.store.load_all()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert result.status is RefreshStatus.PARTIAL
     assert operation.ids() == ["c"]
     issues = {issue.resource_id: issue for issue in result.errors}
@@ -328,8 +393,10 @@ async def test_dependency_cycle_fails_only_affected_resources() -> None:
 
 async def test_self_dependency_is_reported_as_a_cycle() -> None:
     source = FakeSource({"a": 1}, dependencies={"a": {"a"}})
-    async with RefreshEngine(source, RecordingOperation()) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=RecordingOperation())
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     assert result.errors[0].message == "dependency cycle detected: a -> a"
 
@@ -339,13 +406,15 @@ async def test_unchanged_resource_keeps_its_state_current_without_a_refresh() ->
     store = InMemoryStateStore()
     operation = RecordingOperation()
     async with RefreshEngine(
-        source, operation, store=store, fingerprint=ContentHash()
+        RefreshEngineConfig(
+            source=source, operation=operation, store=store, fingerprint=ContentHash()
+        )
     ) as engine:
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
         before = (await store.load_all())["a"]
         operation.calls.clear()
         source.cheap = True
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
         after = (await store.load_all())["a"]
     assert result.unchanged_count == 1
     assert operation.calls == []
@@ -357,16 +426,18 @@ async def test_unchanged_resource_keeps_its_state_current_without_a_refresh() ->
 async def test_failed_refresh_of_an_impacted_resource_is_retried_later() -> None:
     source = FakeSource({"base": 1, "derived": 1}, dependencies={"derived": {"base"}})
     operation = RecordingOperation(failures={"derived": RuntimeError("down")})
-    async with RefreshEngine(source, operation) as engine:
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
         operation.failures_remaining["derived"] = 0
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.values["base"] = 2
         operation.failures_remaining["derived"] = 1
-        failed = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
-        marker = (await engine.store.load_all())["derived"]
+        failed = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
+        marker = (await engine.config.store.load_all())["derived"]
         operation.calls.clear()
-        retried = await engine.refresh()
+        retried = await engine.refresh(RefreshRequest())
     assert failed.status is RefreshStatus.PARTIAL
     assert marker.fingerprint.algorithm == "refresh-engine:retry"
     assert marker.fingerprint.value == failed.refresh_id
@@ -379,13 +450,15 @@ async def test_failed_refresh_of_an_impacted_resource_is_retried_later() -> None
 async def test_failed_full_refresh_of_an_unchanged_resource_is_retried() -> None:
     source = FakeSource({"a": 1, "b": 1})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.failures["a"] = RuntimeError("down")
-        await engine.refresh(mode=RefreshMode.FULL)
+        await engine.refresh(RefreshRequest(mode=RefreshMode.FULL))
         operation.failures.clear()
         operation.calls.clear()
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert operation.calls == [(REFRESH, "a")]
     assert result.modified_count == 1
 
@@ -398,18 +471,24 @@ async def test_snapshot_version_overrides_discovery_version() -> None:
                 snapshot.resource_id, content=snapshot.content, version="snap"
             )
 
-    async with RefreshEngine(VersionedSource({"a": 1}), RecordingOperation()) as engine:
-        await engine.refresh()
-        state = (await engine.store.load_all())["a"]
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=VersionedSource({"a": 1}), operation=RecordingOperation()
+        )
+    ) as engine:
+        await engine.refresh(RefreshRequest())
+        state = (await engine.config.store.load_all())["a"]
     assert state.version == "snap"
 
 
 async def test_synchronous_discovery_iterables_are_supported() -> None:
     operation = RecordingOperation()
     async with RefreshEngine(
-        FakeSource({"a": 1, "b": 2}, asynchronous=False), operation
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1, "b": 2}, asynchronous=False), operation=operation
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.refreshed_count == 2
 
 
@@ -419,8 +498,10 @@ async def test_cheap_matching_yields_to_the_event_loop_periodically(
     source = FakeSource(
         {str(index): index for index in range(3_000)}, cheap=True, asynchronous=False
     )
-    async with RefreshEngine(source, RecordingOperation()) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=RecordingOperation())
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         original = asyncio.sleep
         yields = 0
 
@@ -431,17 +512,29 @@ async def test_cheap_matching_yields_to_the_event_loop_periodically(
             return await original(delay, result)
 
         monkeypatch.setattr(asyncio, "sleep", counting_sleep)
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.unchanged_count == 3_000
     assert yields == 2
 
 
 async def test_empty_selector_alongside_matching_ids_warns_with_context() -> None:
     operation = RecordingOperation()
-    async with RefreshEngine(FakeSource({"a": 1, "b": 2}), operation) as engine:
-        one = await engine.refresh(resource_ids="a", selector=TagSelector("missing"))
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1, "b": 2}), operation=operation)
+    ) as engine:
+        one = await engine.refresh(
+            RefreshRequest(
+                mode=RefreshMode.TARGETED,
+                resource_ids=frozenset({"a"}),
+                selector=TagSelector("missing"),
+            )
+        )
         two = await engine.refresh(
-            resource_ids=["a", "b", "a"], selector=TagSelector("missing")
+            RefreshRequest(
+                mode=RefreshMode.TARGETED,
+                resource_ids=frozenset({"a", "b"}),
+                selector=TagSelector("missing"),
+            )
         )
     assert one.warnings == (
         "the selector matched no discovered resources; "
@@ -457,18 +550,32 @@ async def test_empty_selector_alongside_matching_ids_warns_with_context() -> Non
 async def test_selector_matching_while_ids_match_nothing_warns_about_the_ids() -> None:
     operation = RecordingOperation()
     async with RefreshEngine(
-        FakeSource({"a": 1}, tags={"a": ["hot"]}), operation
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}, tags={"a": ["hot"]}), operation=operation
+        )
     ) as engine:
-        result = await engine.refresh(resource_ids="ghost", selector=TagSelector("hot"))
+        result = await engine.refresh(
+            RefreshRequest(
+                mode=RefreshMode.TARGETED,
+                resource_ids=frozenset({"ghost"}),
+                selector=TagSelector("hot"),
+            )
+        )
     assert result.warnings == ("targeted resources were not discovered: 'ghost'",)
     assert operation.ids() == ["a"]
 
 
 async def test_neither_ids_nor_selector_matching_reports_both() -> None:
     operation = RecordingOperation()
-    async with RefreshEngine(FakeSource({"a": 1}), operation) as engine:
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=operation)
+    ) as engine:
         result = await engine.refresh(
-            resource_ids="ghost", selector=TagSelector("missing")
+            RefreshRequest(
+                mode=RefreshMode.TARGETED,
+                resource_ids=frozenset({"ghost"}),
+                selector=TagSelector("missing"),
+            )
         )
     assert result.warnings == (
         "the selector matched no discovered resources",
@@ -478,9 +585,15 @@ async def test_neither_ids_nor_selector_matching_reports_both() -> None:
 
 
 async def test_targeted_refresh_of_an_empty_discovery_reports_everything() -> None:
-    async with RefreshEngine(FakeSource({}), RecordingOperation()) as engine:
-        by_selector = await engine.refresh(selector=TagSelector("hot"))
-        by_ids = await engine.refresh(resource_ids="a")
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({}), operation=RecordingOperation())
+    ) as engine:
+        by_selector = await engine.refresh(
+            RefreshRequest(mode=RefreshMode.TARGETED, selector=TagSelector("hot"))
+        )
+        by_ids = await engine.refresh(
+            RefreshRequest(mode=RefreshMode.TARGETED, resource_ids=frozenset({"a"}))
+        )
     assert by_selector.warnings == ("the selector matched no discovered resources",)
     assert by_ids.warnings == ("targeted resources were not discovered: 'a'",)
 
@@ -495,15 +608,17 @@ async def test_snapshot_only_dependency_changes_need_a_changed_cheap_indicator()
         cheap=True,
     )
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         source.dependencies["derived"] = {"other"}
-        unchanged_indicator = await engine.refresh()
-        kept = (await engine.store.load_all())["derived"].dependencies
+        unchanged_indicator = await engine.refresh(RefreshRequest())
+        kept = (await engine.config.store.load_all())["derived"].dependencies
         source.values["derived"] = 2
         operation.calls.clear()
-        changed_indicator = await engine.refresh()
-        replaced = (await engine.store.load_all())["derived"].dependencies
+        changed_indicator = await engine.refresh(RefreshRequest())
+        replaced = (await engine.config.store.load_all())["derived"].dependencies
     assert unchanged_indicator.refreshed_count == 0
     assert kept == {"base"}
     assert changed_indicator.modified_count == 1

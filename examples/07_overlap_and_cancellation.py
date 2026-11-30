@@ -9,6 +9,7 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshMode,
     RefreshOperation,
     RefreshRequest,
@@ -41,14 +42,17 @@ class SlowDestination(RefreshOperation):
 async def overlap(policy: OverlapPolicy) -> str:
     destination = SlowDestination()
     engine = RefreshEngine(
-        DictionarySource({"alpha": 1}),
-        destination,
-        config=RefreshConfig(overlap_policy=policy),
+        RefreshEngineConfig(
+            source=DictionarySource({"alpha": 1}),
+            operation=destination,
+            config=RefreshConfig(overlap_policy=policy),
+        )
     )
-    running = asyncio.create_task(engine.refresh())
+    running = asyncio.create_task(engine.refresh(RefreshRequest()))
     await destination.started.wait()
     newer = [
-        asyncio.create_task(engine.refresh(mode=RefreshMode.FULL)) for _ in range(2)
+        asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
+        for _ in range(2)
     ]
     await asyncio.sleep(0)
     destination.release.set()
@@ -63,20 +67,28 @@ async def main() -> None:
         print(f"{policy + ':':18}{await overlap(policy)}")
 
     destination = SlowDestination()
-    engine = RefreshEngine(DictionarySource({"alpha": 1}), destination)
-    caller = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(
+            source=DictionarySource({"alpha": 1}), operation=destination
+        )
+    )
+    caller = asyncio.create_task(engine.refresh(RefreshRequest()))
     await destination.started.wait()
     caller.cancel()
     try:
         await caller
     except asyncio.CancelledError:
-        committed = len(await engine.store.load_all())
+        committed = len(await engine.config.store.load_all())
         print(f"{'caller cancelled:':18}committed states={committed}")
     await engine.close()
 
     destination = SlowDestination()
-    engine = RefreshEngine(DictionarySource({"alpha": 1}), destination)
-    running = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(
+            source=DictionarySource({"alpha": 1}), operation=destination
+        )
+    )
+    running = asyncio.create_task(engine.refresh(RefreshRequest()))
     await destination.started.wait()
     await engine.close(cancel=True)
     result = await running

@@ -14,9 +14,9 @@ __all__ = ["StateStoreContract"]
 class StateStoreContract(ABC):
     """Async test suite for a custom state store.
 
-    Subclass this in a test module and implement :meth:`make_store`. Pytest
-    collects the inherited ``test_*`` methods when the subclass name starts with
-    ``Test``.
+    Subclass this in a test module and implement `make_store()`. Pytest
+    collects the inherited `test_*` methods when the subclass name starts with
+    `Test`.
     """
 
     @abstractmethod

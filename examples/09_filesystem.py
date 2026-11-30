@@ -9,6 +9,7 @@ from refresh_engine import (
     DiscoveryResult,
     PlanAction,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshOperation,
     RefreshRequest,
     Resource,
@@ -78,18 +79,20 @@ async def main() -> None:
         touch(root / "readme.txt", "hello", 1_000_000_000)
         touch(root / "docs" / "guide.md", "# Guide", 1_000_000_000)
         index = Index()
-        async with RefreshEngine(DirectorySource(root), index) as engine:
-            first = await engine.refresh()
+        async with RefreshEngine(
+            RefreshEngineConfig(source=DirectorySource(root), operation=index)
+        ) as engine:
+            first = await engine.refresh(RefreshRequest())
             print(
                 f"indexed:  {first.refreshed_count} files {sorted(index.sizes.items())}"
             )
 
-            unchanged = await engine.refresh()
+            unchanged = await engine.refresh(RefreshRequest())
             print(f"rescan:   unchanged={unchanged.unchanged_count}")
 
             touch(root / "readme.txt", "hello world", 2_000_000_000)
             (root / "docs" / "guide.md").unlink()
-            changed = await engine.refresh()
+            changed = await engine.refresh(RefreshRequest())
             print(
                 f"changes:  modified={changed.modified_count}, "
                 f"deleted={changed.deleted_count} {sorted(index.sizes.items())}"

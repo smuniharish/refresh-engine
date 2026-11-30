@@ -362,6 +362,7 @@ class ResourceState:
 class RefreshRequest:
     """A normalized request to refresh resources.
 
+    The single input of [`RefreshEngine.refresh`][refresh_engine.RefreshEngine.refresh].
     `TARGETED` requests select resources with `resource_ids`, `selector`, or both;
     the other modes select resources by change and accept neither.
 

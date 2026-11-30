@@ -51,7 +51,8 @@ pip install refresh-engine
 ```
 
 For the optional OpenTelemetry integration, install
-`refresh-engine[otel]`.
+`refresh-engine[otel]`. The extra adds the OpenTelemetry API; your application
+provides the SDK and exporters.
 
 ## Quick start
 
@@ -66,10 +67,11 @@ from refresh_engine import (
     DiscoveryResult,
     PlanAction,
     RefreshEngine,
-    ResourceSource,
+    RefreshEngineConfig,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
+    ResourceSource,
 )
 
 CATALOG = {"apples": 120, "pears": 80}
@@ -100,13 +102,15 @@ async def update_index(
 
 
 async def main() -> None:
-    async with RefreshEngine(InventorySource(), update_index) as engine:
-        first = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=InventorySource(), operation=update_index)
+    ) as engine:
+        first = await engine.refresh(RefreshRequest())
         print(f"{first.status}: refreshed {first.refreshed_count}", SEARCH_INDEX)
 
         CATALOG["pears"] = 75
         del CATALOG["apples"]
-        second = await engine.refresh()
+        second = await engine.refresh(RefreshRequest())
         print(
             f"{second.status}: modified {second.modified_count},"
             f" deleted {second.deleted_count}",

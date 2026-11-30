@@ -24,9 +24,11 @@ from refresh_engine import (
     PredicateSelector,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshEvent,
     RefreshMode,
     RefreshPhase,
+    RefreshRequest,
     RefreshStatus,
     Resource,
     ResourceFingerprint,
@@ -101,13 +103,15 @@ class CancelledRollbackStore(InMemoryStateStore):
 async def test_discovery_failure_fails_the_refresh_without_touching_state() -> None:
     source = FakeSource({"a": 1})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
-        before = await engine.store.load_all()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
+        before = await engine.config.store.load_all()
         source.discovery_error = ConnectionError("source unavailable")
         operation.calls.clear()
-        result = await engine.refresh()
-        after = await engine.store.load_all()
+        result = await engine.refresh(RefreshRequest())
+        after = await engine.config.store.load_all()
     assert result.status is RefreshStatus.FAILED
     (issue,) = result.errors
     assert issue.phase is RefreshPhase.DISCOVERY
@@ -127,9 +131,11 @@ async def test_discovery_timeout_is_reported() -> None:
 
     config = RefreshConfig(timeout=TimeoutConfig(discovery=0.01))
     async with RefreshEngine(
-        SlowSource({}), RecordingOperation(), config=config
+        RefreshEngineConfig(
+            source=SlowSource({}), operation=RecordingOperation(), config=config
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     assert result.errors[0].message == (
         "discovery failed: discovery timed out after 0.01 seconds"
@@ -161,8 +167,10 @@ async def test_invalid_discovery_results_are_rejected(
         async def discover(self) -> DiscoveryResult:
             return cast(DiscoveryResult, discovered)
 
-    async with RefreshEngine(InvalidSource({}), RecordingOperation()) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=InvalidSource({}), operation=RecordingOperation())
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     assert result.errors[0].message == f"discovery failed: {message}"
     assert result.errors[0].exception_type == "DiscoveryError"
@@ -174,9 +182,11 @@ async def test_discovery_diagnostics_become_warnings() -> None:
             return DiscoveryResult([Resource("a")], diagnostics=("page 3 slow",))
 
     async with RefreshEngine(
-        DiagnosingSource({"a": 1}), RecordingOperation()
+        RefreshEngineConfig(
+            source=DiagnosingSource({"a": 1}), operation=RecordingOperation()
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.warnings == ("page 3 slow",)
 
 
@@ -189,9 +199,13 @@ async def test_state_load_failure_fails_the_refresh() -> None:
             raise AssertionError("unreachable")
 
     async with RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), store=BrokenStore()
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=RecordingOperation(),
+            store=BrokenStore(),
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     (issue,) = result.errors
     assert issue.phase is RefreshPhase.PERSISTENCE
@@ -203,13 +217,17 @@ async def test_snapshot_failure_keeps_previous_state_and_other_resources() -> No
     events = AsyncEventPublisher()
     recorder = EventRecorder()
     events.subscribe(recorder)
-    async with RefreshEngine(source, RecordingOperation(), events=events) as engine:
-        await engine.refresh()
-        before = (await engine.store.load_all())["a"]
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=RecordingOperation(), events=events
+        )
+    ) as engine:
+        await engine.refresh(RefreshRequest())
+        before = (await engine.config.store.load_all())["a"]
         source.values = {"a": 2, "b": 2}
         source.snapshot_errors["a"] = OSError("read failed")
-        result = await engine.refresh()
-        states = await engine.store.load_all()
+        result = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert result.status is RefreshStatus.PARTIAL
     (issue,) = result.errors
     assert (issue.phase, issue.resource_id, issue.message) == (
@@ -228,8 +246,10 @@ async def test_snapshot_failure_keeps_previous_state_and_other_resources() -> No
 
 async def test_snapshot_failure_of_every_resource_fails_the_refresh() -> None:
     source = FakeSource({"a": 1}, snapshot_errors={"a": OSError()})
-    async with RefreshEngine(source, RecordingOperation()) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=RecordingOperation())
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     assert result.errors[0].message == "OSError"
 
@@ -237,8 +257,12 @@ async def test_snapshot_failure_of_every_resource_fails_the_refresh() -> None:
 async def test_snapshot_timeout_is_reported_per_resource() -> None:
     source = FakeSource({"a": 1}, snapshot_delay=10)
     config = RefreshConfig(timeout=TimeoutConfig(snapshot=0.01))
-    async with RefreshEngine(source, RecordingOperation(), config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=RecordingOperation(), config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.errors[0].message == "snapshot timed out after 0.01 seconds"
     assert result.errors[0].exception_type == "TimeoutError"
 
@@ -260,8 +284,12 @@ async def test_snapshot_contract_violations_are_reported(
         async def snapshot(self, resource: Resource, /) -> ResourceSnapshot:
             return cast(ResourceSnapshot, snapshot)
 
-    async with RefreshEngine(InvalidSource({"a": 1}), RecordingOperation()) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=InvalidSource({"a": 1}), operation=RecordingOperation()
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     (issue,) = result.errors
     assert (issue.phase, issue.message, issue.exception_type) == (
         RefreshPhase.SNAPSHOT,
@@ -297,9 +325,13 @@ async def test_fingerprint_failures_are_reported(
             return cast(ResourceFingerprint, outcome)
 
     async with RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), fingerprint=BrokenStrategy()
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=RecordingOperation(),
+            fingerprint=BrokenStrategy(),
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     (issue,) = result.errors
     assert (issue.phase, issue.message, issue.exception_type) == (
         RefreshPhase.FINGERPRINT,
@@ -311,16 +343,18 @@ async def test_fingerprint_failures_are_reported(
 async def test_failed_operation_does_not_advance_state_and_is_retried() -> None:
     source = FakeSource({"a": "A"})
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
-        before = (await engine.store.load_all())["a"]
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
+        before = (await engine.config.store.load_all())["a"]
         source.values["a"] = "B"
         operation.failures["a"] = RuntimeError("write rejected")
-        failed = await engine.refresh()
-        unchanged = (await engine.store.load_all())["a"]
+        failed = await engine.refresh(RefreshRequest())
+        unchanged = (await engine.config.store.load_all())["a"]
         operation.failures.clear()
-        retried = await engine.refresh()
-        after = (await engine.store.load_all())["a"]
+        retried = await engine.refresh(RefreshRequest())
+        after = (await engine.config.store.load_all())["a"]
     assert failed.status is RefreshStatus.FAILED
     (execution,) = failed.executions
     assert (execution.succeeded, execution.attempts, execution.action) == (
@@ -339,16 +373,24 @@ async def test_failed_operation_does_not_advance_state_and_is_retried() -> None:
 async def test_operation_timeout_is_reported() -> None:
     operation = RecordingOperation(delay=10)
     config = RefreshConfig(timeout=TimeoutConfig(operation=0.01))
-    async with RefreshEngine(FakeSource({"a": 1}), operation, config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.errors[0].message == "operation timed out after 0.01 seconds"
 
 
 async def test_timeout_error_raised_by_an_operation_is_reported_as_is() -> None:
     operation = RecordingOperation(failures={"a": TimeoutError("upstream timeout")})
     config = RefreshConfig(timeout=TimeoutConfig(operation=5))
-    async with RefreshEngine(FakeSource({"a": 1}), operation, config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.errors[0].message == "upstream timeout"
 
 
@@ -357,8 +399,12 @@ async def test_operation_is_retried_until_it_succeeds() -> None:
         failures={"a": OSError("flaky")}, failures_remaining={"a": 2}
     )
     config = RefreshConfig(retry=RetryConfig(max_attempts=3, initial_delay=0))
-    async with RefreshEngine(FakeSource({"a": 1}), operation, config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.SUCCESS
     assert result.executions[0].attempts == 3
     assert len(operation.calls) == 3
@@ -367,8 +413,12 @@ async def test_operation_is_retried_until_it_succeeds() -> None:
 async def test_operation_failing_every_attempt_reports_the_attempt_count() -> None:
     operation = RecordingOperation(failures={"a": OSError("down")})
     config = RefreshConfig(retry=RetryConfig(max_attempts=2, initial_delay=0))
-    async with RefreshEngine(FakeSource({"a": 1}), operation, config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.executions[0].attempts == 2
     assert result.errors[0].message == "down"
 
@@ -381,8 +431,12 @@ async def test_custom_retry_policy_exhaustion_preserves_operation_failure() -> N
         retry=retry_if_exception_type(OSError),
     )
     config = RefreshConfig(retry=RetryConfig(retrying=policy))
-    async with RefreshEngine(FakeSource({"a": 1}), operation, config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
 
     assert result.executions[0].attempts == 2
     assert result.errors[0].message == "down"
@@ -397,8 +451,12 @@ async def test_custom_retry_callback_cannot_turn_failure_into_success() -> None:
         retry_error_callback=lambda _: None,
     )
     config = RefreshConfig(retry=RetryConfig(retrying=policy))
-    async with RefreshEngine(FakeSource({"a": 1}), operation, config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
 
     assert result.status is RefreshStatus.FAILED
     assert result.executions[0].attempts == 2
@@ -425,9 +483,11 @@ async def test_custom_retry_policy_preserves_base_exception() -> None:
         retry_error_callback=lambda _: None,
     )
     config = RefreshConfig(retry=RetryConfig(retrying=policy))
-    async with RefreshEngine(FakeSource({"a": 1}), abort, config=config) as engine:
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=abort, config=config)
+    ) as engine:
         with pytest.raises(OperationAbort, match="stop"):
-            await engine.refresh()
+            await engine.refresh(RefreshRequest())
 
 
 async def test_non_retryable_errors_are_not_retried() -> None:
@@ -436,9 +496,13 @@ async def test_non_retryable_errors_are_not_retried() -> None:
         max_attempts=5, initial_delay=0, retryable_exceptions=(OSError,)
     )
     async with RefreshEngine(
-        FakeSource({"a": 1}), operation, config=RefreshConfig(retry=retry)
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=operation,
+            config=RefreshConfig(retry=retry),
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.executions[0].attempts == 1
     assert len(operation.calls) == 1
 
@@ -451,9 +515,11 @@ async def test_dependents_of_a_failed_operation_are_skipped() -> None:
     events = AsyncEventPublisher()
     recorder = EventRecorder()
     events.subscribe(recorder)
-    async with RefreshEngine(source, operation, events=events) as engine:
-        result = await engine.refresh()
-        states = await engine.store.load_all()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, events=events)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert result.status is RefreshStatus.PARTIAL
     assert sorted(operation.ids()) == ["a", "x"]
     executions = {execution.resource_id: execution for execution in result.executions}
@@ -477,9 +543,11 @@ async def test_fail_fast_stops_after_a_snapshot_failure_and_persists_nothing() -
     source = FakeSource({"a": 1, "b": 2}, snapshot_errors={"a": OSError("read")})
     operation = RecordingOperation()
     config = RefreshConfig(failure_policy=FailurePolicy.FAIL_FAST, max_concurrency=1)
-    async with RefreshEngine(source, operation, config=config) as engine:
-        result = await engine.refresh()
-        states = await engine.store.load_all()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, config=config)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert result.status is RefreshStatus.FAILED
     assert source.snapshot_calls == ["a"]
     assert operation.calls == []
@@ -491,9 +559,11 @@ async def test_fail_fast_stops_starting_operations_after_a_failure() -> None:
     source = FakeSource({f"r{index}": index for index in range(6)})
     operation = RecordingOperation(failures={"r1": RuntimeError("boom")})
     config = RefreshConfig(failure_policy=FailurePolicy.FAIL_FAST, max_concurrency=1)
-    async with RefreshEngine(source, operation, config=config) as engine:
-        result = await engine.refresh()
-        states = await engine.store.load_all()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, config=config)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert result.status is RefreshStatus.FAILED
     assert operation.ids() == ["r0", "r1"]
     assert len(result.executions) == 2
@@ -533,11 +603,13 @@ async def test_fail_fast_lets_in_flight_operations_finish_without_committing() -
         release.set()
 
     config = RefreshConfig(failure_policy=FailurePolicy.FAIL_FAST, max_concurrency=3)
-    async with RefreshEngine(source, operation, config=config) as engine:
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, config=config)
+    ) as engine:
         releaser = asyncio.create_task(release_after_failure())
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
         await releaser
-        states = await engine.store.load_all()
+        states = await engine.config.store.load_all()
     assert result.status is RefreshStatus.FAILED
     assert started == ["r0", "r1", "r2"]
     assert finished == ["r0", "r1"]
@@ -559,11 +631,13 @@ async def test_work_completed_by_a_failed_fail_fast_refresh_is_retried_next_time
         failures={"r1": RuntimeError("boom")}, failures_remaining={"r1": 1}
     )
     config = RefreshConfig(failure_policy=FailurePolicy.FAIL_FAST, max_concurrency=1)
-    async with RefreshEngine(source, operation, config=config) as engine:
-        failed = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, config=config)
+    ) as engine:
+        failed = await engine.refresh(RefreshRequest())
         operation.calls.clear()
-        retried = await engine.refresh()
-        states = await engine.store.load_all()
+        retried = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert failed.status is RefreshStatus.FAILED
     assert retried.status is RefreshStatus.SUCCESS
     assert operation.ids() == ["r0", "r1", "r2"]
@@ -574,8 +648,10 @@ async def test_fail_fast_with_a_dependency_cycle_runs_nothing() -> None:
     source = FakeSource({"a": 1, "b": 1, "c": 1}, dependencies={"a": {"b"}, "b": {"a"}})
     operation = RecordingOperation()
     config = RefreshConfig(failure_policy=FailurePolicy.FAIL_FAST)
-    async with RefreshEngine(source, operation, config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, config=config)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     assert operation.calls == []
     assert len(result.errors) == 2
@@ -595,9 +671,11 @@ async def test_overall_timeout_fails_the_refresh_but_keeps_completed_work() -> N
             await asyncio.sleep(10)
 
     config = RefreshConfig(timeout=TimeoutConfig(overall=0.2))
-    async with RefreshEngine(source, operation, config=config) as engine:
-        result = await engine.refresh()
-        states = await engine.store.load_all()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation, config=config)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
+        states = await engine.config.store.load_all()
     assert result.status is RefreshStatus.FAILED
     (issue,) = result.errors
     assert issue.phase is RefreshPhase.EXECUTION
@@ -613,8 +691,12 @@ async def test_overall_timeout_with_fail_fast_persists_nothing() -> None:
         failure_policy=FailurePolicy.FAIL_FAST,
         timeout=TimeoutConfig(overall=0.01),
     )
-    async with RefreshEngine(source, RecordingOperation(), config=config) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=RecordingOperation(), config=config
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     assert result.errors[0].phase is RefreshPhase.SNAPSHOT
 
@@ -622,8 +704,12 @@ async def test_overall_timeout_with_fail_fast_persists_nothing() -> None:
 async def test_commit_failure_fails_the_refresh_and_rolls_back() -> None:
     store = FailingCommitStore()
     operation = RecordingOperation()
-    async with RefreshEngine(FakeSource({"a": 1}), operation, store=store) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, store=store
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     assert result.refreshed_count == 1
     assert len(result.executions) == 1
@@ -636,21 +722,25 @@ async def test_commit_failure_fails_the_refresh_and_rolls_back() -> None:
 async def test_rollback_errors_after_a_failed_commit_are_suppressed() -> None:
     store = FailingCommitStore(rollback_error=RuntimeError("rollback failed"))
     async with RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), store=store
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=RecordingOperation(), store=store
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.errors[0].message == "failed to commit state: disk full"
     assert store.rollbacks == 1
 
 
 async def test_cancellation_during_rollback_propagates() -> None:
     engine = RefreshEngine(
-        FakeSource({"a": 1}),
-        RecordingOperation(),
-        store=CancelledRollbackStore(),
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=RecordingOperation(),
+            store=CancelledRollbackStore(),
+        )
     )
 
-    result = await engine.refresh()
+    result = await engine.refresh(RefreshRequest())
 
     assert result.status is RefreshStatus.CANCELLED
     await engine.close()
@@ -679,8 +769,12 @@ async def test_cancelled_rollback_during_commit_cancellation_is_logged(
 
             return Transaction()
 
-    engine = RefreshEngine(FakeSource({"a": 1}), RecordingOperation(), store=Store())
-    task = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=RecordingOperation(), store=Store()
+        )
+    )
+    task = asyncio.create_task(engine.refresh(RefreshRequest()))
     await asyncio.wait_for(committing.wait(), timeout=5)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -712,9 +806,11 @@ async def test_invalid_or_failed_transaction_acquisition_fails_refresh(
     store: InMemoryStateStore, message: str
 ) -> None:
     async with RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), store=store
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=RecordingOperation(), store=store
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
 
     assert result.status is RefreshStatus.FAILED
     assert result.errors[0].message == message
@@ -724,8 +820,14 @@ async def test_selector_failure_fails_the_refresh() -> None:
     def explode(resource: Resource) -> bool:
         raise KeyError("tags")
 
-    async with RefreshEngine(FakeSource({"a": 1}), RecordingOperation()) as engine:
-        result = await engine.refresh(selector=PredicateSelector(explode))
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=RecordingOperation())
+    ) as engine:
+        result = await engine.refresh(
+            RefreshRequest(
+                mode=RefreshMode.TARGETED, selector=PredicateSelector(explode)
+            )
+        )
     (issue,) = result.errors
     assert issue.phase is RefreshPhase.PLANNING
     assert issue.message == "the selector failed: 'tags'"
@@ -747,9 +849,13 @@ async def test_unexpected_errors_are_reported_as_refresh_failures() -> None:
             return BrokenMapping()
 
     async with RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), store=CorruptStore()
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=RecordingOperation(),
+            store=CorruptStore(),
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.FAILED
     (issue,) = result.errors
     assert issue.phase is RefreshPhase.SNAPSHOT
@@ -779,9 +885,11 @@ async def test_invalid_load_all_results_fail_the_refresh_before_any_work(
 
     operation = RecordingOperation()
     async with RefreshEngine(
-        FakeSource({"a": 1}), operation, store=CorruptStore()
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, store=CorruptStore()
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
 
     assert result.status is RefreshStatus.FAILED
     (issue,) = result.errors
@@ -811,12 +919,14 @@ async def test_foreign_timeout_errors_are_not_the_overall_timeout() -> None:
 
     config = RefreshConfig(timeout=TimeoutConfig(overall=60))
     async with RefreshEngine(
-        FakeSource({"a": 1}),
-        RecordingOperation(),
-        store=TimingOutStore(),
-        config=config,
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=RecordingOperation(),
+            store=TimingOutStore(),
+            config=config,
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     (issue,) = result.errors
     assert issue.message == "lookup timed out"
     assert issue.exception_type == "TimeoutError"
@@ -837,17 +947,23 @@ async def test_a_failing_event_publisher_never_breaks_a_refresh(
             return None
 
     async with RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), events=BrokenPublisher()
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=RecordingOperation(),
+            events=BrokenPublisher(),
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     assert result.status is RefreshStatus.SUCCESS
     assert "failed to publish refresh_started event" in caplog.text
 
 
 async def test_status_is_partial_when_some_resources_fail() -> None:
     operation = RecordingOperation(failures={"a": RuntimeError("x")})
-    async with RefreshEngine(FakeSource({"a": 1, "b": 1}), operation) as engine:
-        result = await engine.refresh(mode=RefreshMode.FULL)
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1, "b": 1}), operation=operation)
+    ) as engine:
+        result = await engine.refresh(RefreshRequest(mode=RefreshMode.FULL))
     assert result.status is RefreshStatus.PARTIAL
     assert result.failed_count == 1
 
@@ -857,13 +973,15 @@ async def test_impacted_resource_that_cannot_be_reread_is_marked_for_retry() -> 
         {"base": 1, "derived": 1}, dependencies={"derived": {"base"}}, cheap=True
     )
     operation = RecordingOperation()
-    async with RefreshEngine(source, operation) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=operation)
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         operation.calls.clear()
         source.values["base"] = 2
         source.snapshot_errors["derived"] = OSError("gone away")
-        result = await engine.refresh(mode=RefreshMode.DEPENDENCY_AWARE)
-        marker = (await engine.store.load_all())["derived"]
+        result = await engine.refresh(RefreshRequest(mode=RefreshMode.DEPENDENCY_AWARE))
+        marker = (await engine.config.store.load_all())["derived"]
     assert result.status is RefreshStatus.PARTIAL
     assert operation.ids() == ["base"]
     executions = {item.resource_id: item for item in result.executions}
@@ -893,13 +1011,17 @@ async def test_cancellation_during_commit_rolls_back_and_propagates() -> None:
             return Transaction()
 
     engine = RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), store=SlowStore()
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=RecordingOperation(),
+            store=SlowStore(),
+        )
     )
-    task = asyncio.create_task(engine.refresh())
+    task = asyncio.create_task(engine.refresh(RefreshRequest()))
     await asyncio.wait_for(committing.wait(), timeout=5)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
     await engine.close()
     assert rolled_back == [True]
-    assert await engine.store.load_all() == {}
+    assert await engine.config.store.load_all() == {}

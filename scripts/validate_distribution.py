@@ -40,6 +40,8 @@ import refresh_engine
 from refresh_engine import (
     DiscoveryResult,
     RefreshEngine,
+    RefreshEngineConfig,
+    RefreshRequest,
     Resource,
     ResourceSnapshot,
     ResourceSource,
@@ -59,8 +61,9 @@ async def operation(resource, snapshot, action, request, /):
 
 
 async def main():
-    async with RefreshEngine(Source(), operation) as engine:
-        result = await engine.refresh()
+    config = RefreshEngineConfig(source=Source(), operation=operation)
+    async with RefreshEngine(config) as engine:
+        result = await engine.refresh(RefreshRequest())
     assert result.refreshed_count == 1, result
 
 

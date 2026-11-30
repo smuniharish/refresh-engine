@@ -5,7 +5,7 @@ refresh. It is what makes refreshes incremental and restarts safe.
 
 ## What is stored, and when
 
-Each [`ResourceState`][refresh_engine.ResourceState] holds a resource's
+Each [`ResourceState`](../api/models.md#refresh_engine.ResourceState) holds a resource's
 fingerprint, version, cheap indicator, snapshot metadata, dependencies, and the time
 of its last successful refresh. At the end of a refresh, the engine commits one
 transaction that:
@@ -23,7 +23,7 @@ transaction is opened.
 
 ## The default store
 
-[`InMemoryStateStore`][refresh_engine.InMemoryStateStore] keeps state in process
+[`InMemoryStateStore`](../api/stores.md#refresh_engine.InMemoryStateStore) keeps state in process
 memory. Loading returns an immutable snapshot in constant time, and commits replace
 the stored mapping atomically. State is lost when the process exits, so the first
 refresh after a restart treats every resource as added.
@@ -38,9 +38,9 @@ store = InMemoryStateStore({state.resource_id: state for state in saved_states})
 ## Durable stores
 
 To keep state across restarts, implement
-[`StateStore`][refresh_engine.StateStore] on top of your database. The simplest way
-is to subclass [`StateStore`][refresh_engine.StateStore] and
-[`StateTransaction`][refresh_engine.StateTransaction]. The transaction base
+[`StateStore`](../api/contracts.md#refresh_engine.StateStore) on top of your database. The simplest way
+is to subclass [`StateStore`](../api/contracts.md#refresh_engine.StateStore) and
+[`StateTransaction`](../api/contracts.md#refresh_engine.StateTransaction). The transaction base
 class stages `put` and `delete` calls in memory and hands them to a single method,
 `apply_changes`, which you implement atomically:
 
@@ -86,7 +86,7 @@ Rules for a correct store:
   `resource_id` of its state. The engine validates the loaded mapping and fails the
   refresh in the `persistence` phase if a value is not a `ResourceState` or a key
   does not match, instead of comparing resources against the wrong states.
-- **Raise on failure.** Raise [`StateStoreError`][refresh_engine.StateStoreError] or
+- **Raise on failure.** Raise [`StateStoreError`](../api/errors.md#refresh_engine.StateStoreError) or
   any exception; the engine rolls the transaction back and reports the refresh as
   failed.
 - **Round-trip every field.** Store the fingerprint's algorithm and value, version,
@@ -105,7 +105,7 @@ async with await store.transaction() as transaction:
 
 ### Test a store implementation
 
-The reusable [`StateStoreContract`][refresh_engine.testing.StateStoreContract]
+The reusable [`StateStoreContract`](../api/stores.md#refresh_engine.testing.StateStoreContract)
 provides async tests for insertion, overwrite, deletion, rollback, context-manager
 behavior, key identity, and immutable snapshots. Subclass it in your test suite and implement
 `make_store()` to return a fresh instance. Import the class from

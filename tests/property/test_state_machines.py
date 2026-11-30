@@ -21,7 +21,9 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshMode,
+    RefreshRequest,
     RefreshResult,
     RefreshStatus,
     ResourceFingerprint,
@@ -133,17 +135,21 @@ class EngineMachine(RuleBasedStateMachine):
         self.cheap = False
         self.source = FakeSource({})
         self.operation = RecordingOperation()
-        self.engine = RefreshEngine(self.source, self.operation)
+        self.engine = RefreshEngine(
+            RefreshEngineConfig(source=self.source, operation=self.operation)
+        )
 
     @initialize(cheap=st.booleans(), concurrency=st.integers(1, 3))
     def configure(self, cheap: bool, concurrency: int) -> None:
         self.cheap = cheap
         self.source = FakeSource({}, cheap=cheap)
         self.engine = RefreshEngine(
-            self.source,
-            self.operation,
-            fingerprint=ContentHash(),
-            config=RefreshConfig(max_concurrency=concurrency),
+            RefreshEngineConfig(
+                source=self.source,
+                operation=self.operation,
+                fingerprint=ContentHash(),
+                config=RefreshConfig(max_concurrency=concurrency),
+            )
         )
 
     @rule(resource_id=st.sampled_from(IDS), value=st.integers(0, 2))
@@ -202,7 +208,7 @@ class EngineMachine(RuleBasedStateMachine):
         self.operation.calls.clear()
         expected = self.expect(mode, targets)
         result = self.loop.run_until_complete(
-            self.engine.refresh(mode=mode, resource_ids=targets)
+            self.engine.refresh(RefreshRequest(mode=mode, resource_ids=targets))
         )
         self.verify(expected, result)
 
@@ -400,7 +406,7 @@ class EngineMachine(RuleBasedStateMachine):
             counts["skipped"],
             counts["executions"],
         )
-        states = self.loop.run_until_complete(self.engine.store.load_all())
+        states = self.loop.run_until_complete(self.engine.config.store.load_all())
         actual = {
             name: (
                 RETRY

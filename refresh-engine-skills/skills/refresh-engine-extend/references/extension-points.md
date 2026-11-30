@@ -12,9 +12,9 @@ The planned public extension objects are ABCs:
 - `EventHandler`
 - `EventPublisher`
 
-Use the installed package to inspect exact abstract methods and signatures;
-this guide intentionally avoids freezing them while the API may still be
-settling. All extension objects subclass their corresponding ABC, except that
+The [extension template](../assets/extension_template.py) shows the exact
+abstract methods and signatures of each ABC. All extension objects subclass
+their corresponding ABC, except that
 an operation may instead be a plain async function and an event handler may
 instead be a plain async function.
 

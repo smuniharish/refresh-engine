@@ -13,6 +13,7 @@ from refresh_engine import (
     PlanAction,
     RefreshConfig,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshMode,
     RefreshOperation,
     RefreshRequest,
@@ -64,8 +65,12 @@ async def wait_for(event: asyncio.Event) -> None:
 async def test_operations_respect_max_concurrency() -> None:
     gate = Gate()
     source = FakeSource({f"r{index}": index for index in range(20)})
-    engine = RefreshEngine(source, gate, config=RefreshConfig(max_concurrency=3))
-    task = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=gate, config=RefreshConfig(max_concurrency=3)
+        )
+    )
+    task = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
     for _ in range(5):
         await asyncio.sleep(0)
@@ -92,9 +97,13 @@ async def test_snapshot_reads_respect_max_concurrency() -> None:
 
     source = CountingSource({f"r{index}": index for index in range(30)})
     async with RefreshEngine(
-        source, RecordingOperation(), config=RefreshConfig(max_concurrency=4)
+        RefreshEngineConfig(
+            source=source,
+            operation=RecordingOperation(),
+            config=RefreshConfig(max_concurrency=4),
+        )
     ) as engine:
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     assert peak == 4
 
 
@@ -105,9 +114,11 @@ async def test_dependency_graph_executes_concurrently_in_dependency_order() -> N
     )
     operation = RecordingOperation(delay=0.001)
     async with RefreshEngine(
-        source, operation, config=RefreshConfig(max_concurrency=4)
+        RefreshEngineConfig(
+            source=source, operation=operation, config=RefreshConfig(max_concurrency=4)
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     order = operation.ids()
     assert result.refreshed_count == 5
     assert order.index("base") < order.index("left") < order.index("top")
@@ -120,14 +131,16 @@ async def test_skip_if_running_returns_a_skipped_result() -> None:
     recorder = EventRecorder()
     events.subscribe(recorder)
     engine = RefreshEngine(
-        FakeSource({"a": 1}),
-        gate,
-        events=events,
-        config=RefreshConfig(overlap_policy=OverlapPolicy.SKIP_IF_RUNNING),
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=gate,
+            events=events,
+            config=RefreshConfig(overlap_policy=OverlapPolicy.SKIP_IF_RUNNING),
+        )
     )
-    first = asyncio.create_task(engine.refresh())
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    skipped = await engine.refresh(trigger=TriggerSource.SCHEDULED)
+    skipped = await engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED))
     gate.release.set()
     completed = await first
     await engine.close()
@@ -144,14 +157,16 @@ async def test_skip_if_running_returns_a_skipped_result() -> None:
 async def test_queue_runs_every_request_in_order() -> None:
     gate = Gate()
     engine = RefreshEngine(
-        FakeSource({"a": 1}),
-        gate,
-        config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=gate,
+            config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        )
     )
-    first = asyncio.create_task(engine.refresh())
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    second = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
-    third = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
+    second = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
+    third = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
     await asyncio.sleep(0)
     gate.release.set()
     results = await asyncio.gather(first, second, third)
@@ -162,12 +177,20 @@ async def test_queue_runs_every_request_in_order() -> None:
 
 async def test_coalesce_merges_compatible_queued_requests() -> None:
     gate = Gate()
-    engine = RefreshEngine(FakeSource({"a": 1, "b": 2}), gate)
-    first = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1, "b": 2}), operation=gate)
+    )
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    incremental = asyncio.create_task(engine.refresh(metadata={"caller": "x"}))
-    full = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
-    targeted = asyncio.create_task(engine.refresh(resource_ids="a"))
+    incremental = asyncio.create_task(
+        engine.refresh(RefreshRequest(metadata={"caller": "x"}))
+    )
+    full = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
+    targeted = asyncio.create_task(
+        engine.refresh(
+            RefreshRequest(mode=RefreshMode.TARGETED, resource_ids=frozenset({"a"}))
+        )
+    )
     await asyncio.sleep(0)
     gate.release.set()
     (
@@ -186,11 +209,17 @@ async def test_coalesce_merges_compatible_queued_requests() -> None:
 
 async def test_coalesce_queues_requests_that_cannot_be_merged() -> None:
     gate = Gate()
-    engine = RefreshEngine(FakeSource({"a": 1, "b": 2}), gate)
-    first = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1, "b": 2}), operation=gate)
+    )
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    incremental = asyncio.create_task(engine.refresh())
-    targeted = asyncio.create_task(engine.refresh(resource_ids="b"))
+    incremental = asyncio.create_task(engine.refresh(RefreshRequest()))
+    targeted = asyncio.create_task(
+        engine.refresh(
+            RefreshRequest(mode=RefreshMode.TARGETED, resource_ids=frozenset({"b"}))
+        )
+    )
     await asyncio.sleep(0)
     gate.release.set()
     _, incremental_result, targeted_result = await asyncio.gather(
@@ -210,16 +239,18 @@ async def test_cancel_previous_returns_cancelled_results_to_superseded_callers()
     recorder = EventRecorder()
     events.subscribe(recorder)
     engine = RefreshEngine(
-        FakeSource({"a": 1}),
-        gate,
-        events=events,
-        config=RefreshConfig(overlap_policy=OverlapPolicy.CANCEL_PREVIOUS),
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=gate,
+            events=events,
+            config=RefreshConfig(overlap_policy=OverlapPolicy.CANCEL_PREVIOUS),
+        )
     )
-    running = asyncio.create_task(engine.refresh())
+    running = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    queued = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
+    queued = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
     await asyncio.sleep(0)
-    newest = asyncio.create_task(engine.refresh())
+    newest = asyncio.create_task(engine.refresh(RefreshRequest()))
     await asyncio.sleep(0)
     gate.release.set()
     running_result, queued_result, newest_result = await asyncio.gather(
@@ -241,14 +272,16 @@ async def test_cancelling_the_caller_cancels_the_refresh_without_committing() ->
     events = AsyncEventPublisher()
     recorder = EventRecorder()
     events.subscribe(recorder)
-    engine = RefreshEngine(FakeSource({"a": 1}), gate, events=events)
-    task = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=gate, events=events)
+    )
+    task = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
     await engine.close()
-    assert await engine.store.load_all() == {}
+    assert await engine.config.store.load_all() == {}
     assert gate.cancelled == ["a"]
     (event,) = recorder.of(EventKind.REFRESH_CANCELLED)
     assert event.attributes["status"] == "cancelled"
@@ -256,11 +289,13 @@ async def test_cancelling_the_caller_cancels_the_refresh_without_committing() ->
 
 async def test_a_coalesced_caller_leaving_does_not_cancel_the_others() -> None:
     gate = Gate()
-    engine = RefreshEngine(FakeSource({"a": 1}), gate)
-    first = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=gate)
+    )
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    leaving = asyncio.create_task(engine.refresh())
-    staying = asyncio.create_task(engine.refresh())
+    leaving = asyncio.create_task(engine.refresh(RefreshRequest()))
+    staying = asyncio.create_task(engine.refresh(RefreshRequest()))
     await asyncio.sleep(0)
     leaving.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -274,13 +309,17 @@ async def test_a_coalesced_caller_leaving_does_not_cancel_the_others() -> None:
 async def test_a_queued_request_without_callers_never_runs() -> None:
     gate = Gate()
     engine = RefreshEngine(
-        FakeSource({"a": 1}),
-        gate,
-        config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=gate,
+            config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        )
     )
-    first = asyncio.create_task(engine.refresh())
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    abandoned = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
+    abandoned = asyncio.create_task(
+        engine.refresh(RefreshRequest(mode=RefreshMode.FULL))
+    )
     await asyncio.sleep(0)
     abandoned.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -311,11 +350,13 @@ async def test_one_of_two_active_callers_leaving_keeps_the_refresh_running() -> 
             cancelled = True
             raise
 
-    engine = RefreshEngine(FakeSource({"a": 1}), turnstile)
-    blocker = asyncio.create_task(engine.refresh())
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=turnstile)
+    )
+    blocker = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(started[0])
-    leaving = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
-    staying = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
+    leaving = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
+    staying = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
     await asyncio.sleep(0)
     permits.release()
     await blocker
@@ -332,20 +373,22 @@ async def test_one_of_two_active_callers_leaving_keeps_the_refresh_running() -> 
 async def test_close_waits_for_running_and_queued_refreshes() -> None:
     gate = Gate()
     engine = RefreshEngine(
-        FakeSource({"a": 1}),
-        gate,
-        config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=gate,
+            config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        )
     )
-    first = asyncio.create_task(engine.refresh())
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    second = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
+    second = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
     await asyncio.sleep(0)
     closing = asyncio.create_task(engine.close())
     await asyncio.sleep(0)
     assert engine.closed
     assert not closing.done()
     with pytest.raises(EngineClosedError):
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     gate.release.set()
     await closing
     assert (await first).status is RefreshStatus.SUCCESS
@@ -355,13 +398,15 @@ async def test_close_waits_for_running_and_queued_refreshes() -> None:
 async def test_close_with_cancel_returns_cancelled_results() -> None:
     gate = Gate()
     engine = RefreshEngine(
-        FakeSource({"a": 1}),
-        gate,
-        config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}),
+            operation=gate,
+            config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+        )
     )
-    first = asyncio.create_task(engine.refresh())
+    first = asyncio.create_task(engine.refresh(RefreshRequest()))
     await wait_for(gate.started)
-    second = asyncio.create_task(engine.refresh(mode=RefreshMode.FULL))
+    second = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
     await asyncio.sleep(0)
     await engine.close(cancel=True)
     reason = "the refresh was cancelled because the engine is closing"
@@ -371,23 +416,27 @@ async def test_close_with_cancel_returns_cancelled_results() -> None:
 
 
 async def test_close_is_idempotent_and_closing_an_idle_engine_is_immediate() -> None:
-    engine = RefreshEngine(FakeSource({}), RecordingOperation())
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({}), operation=RecordingOperation())
+    )
     assert not engine.closed
     await engine.close()
     await engine.close()
     assert engine.closed
     with pytest.raises(EngineClosedError, match="the refresh engine is closed"):
-        await engine.submit(RefreshRequest())
+        await engine.refresh(RefreshRequest())
 
 
 async def test_leaving_the_context_with_an_error_cancels_active_work() -> None:
     gate = Gate()
-    engine = RefreshEngine(FakeSource({"a": 1}), gate)
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=gate)
+    )
     tasks: list[asyncio.Task[RefreshResult]] = []
 
     async def use_engine() -> None:
         async with engine:
-            tasks.append(asyncio.create_task(engine.refresh()))
+            tasks.append(asyncio.create_task(engine.refresh(RefreshRequest())))
             await wait_for(gate.started)
             raise RuntimeError("stop")
 
@@ -398,17 +447,21 @@ async def test_leaving_the_context_with_an_error_cancels_active_work() -> None:
 
 
 async def test_engine_can_be_reused_across_event_loops() -> None:
-    engine = RefreshEngine(FakeSource({"a": 1}), RecordingOperation())
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=RecordingOperation())
+    )
 
     def run_in_new_loop() -> RefreshStatus:
-        return asyncio.run(engine.refresh()).status
+        return asyncio.run(engine.refresh(RefreshRequest())).status
 
     first = await asyncio.to_thread(run_in_new_loop)
     second = await asyncio.to_thread(run_in_new_loop)
     assert (first, second) == (RefreshStatus.SUCCESS, RefreshStatus.SUCCESS)
 
 
-async def test_submit_rejects_non_requests() -> None:
-    async with RefreshEngine(FakeSource({}), RecordingOperation()) as engine:
+async def test_refresh_rejects_non_requests() -> None:
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({}), operation=RecordingOperation())
+    ) as engine:
         with pytest.raises(TypeError, match="RefreshRequest"):
-            await engine.submit(cast(Any, {"mode": "full"}))
+            await engine.refresh(cast(Any, {"mode": "full"}))

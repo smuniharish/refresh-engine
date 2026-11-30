@@ -20,9 +20,8 @@ queries. `agentskills validate` is the optional reference validator for the
    package version they describe.
 2. Keep names equal to their directory names and descriptions specific enough
    to route usage questions separately from extension work.
-3. Check every API claim against the current public implementation. The API
-   and code may still be settling; these skills intentionally state only the
-   surface listed in their plan.
+3. Check every API claim against the current public implementation, and keep
+   the templates' signatures equal to the package's abstract methods.
 4. Keep each sample syntactically valid and ensure every linked reference or
    asset exists.
 5. Keep positive and near-miss activation queries balanced in training and

@@ -13,7 +13,9 @@ from refresh_engine import (
     InMemoryMetrics,
     MetricsEventHandler,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshEvent,
+    RefreshRequest,
     StructlogEventHandler,
 )
 
@@ -54,10 +56,14 @@ async def main() -> None:
     events.subscribe(remember_completed)
 
     source = DictionarySource({"alpha": 1, "beta": 2})
-    async with RefreshEngine(source, Recorder(), events=events) as engine:
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=Recorder(), events=events)
+    ) as engine:
         await engine.refresh(
-            correlation_id="req-42",
-            metadata={"tenant": "acme", "api_token": "do-not-log"},
+            RefreshRequest(
+                correlation_id="req-42",
+                metadata={"tenant": "acme", "api_token": "do-not-log"},
+            )
         )
 
     counters, _ = metrics.snapshot()

@@ -1,6 +1,6 @@
 """OpenTelemetry metrics and tracing adapters.
 
-This module requires the ``otel`` extra. It uses only the supplied meter and
+This module requires the `otel` extra. It uses only the supplied meter and
 tracer; provider configuration and shutdown remain application-owned.
 """
 
@@ -67,7 +67,7 @@ class OpenTelemetryEventHandler(EventHandler):
 
     Only bounded, non-identifying attributes are recorded by default; spans carry
     the generated refresh ID so related spans can be correlated. Set
-    ``record_identifiers=True`` to also record resource and correlation IDs on
+    `record_identifiers=True` to also record resource and correlation IDs on
     spans, which may contain application data. Refresh metadata and error
     messages are never recorded. Provider and exporter lifecycle remain owned by
     the application.
@@ -75,7 +75,7 @@ class OpenTelemetryEventHandler(EventHandler):
     A terminal refresh event ends the refresh span and every resource span of
     that refresh that is still open, for example after a cancellation or an
     overall timeout interrupted the operation; those resource spans get an error
-    status and the attribute ``refresh_engine.resource.interrupted``. Resource
+    status and the attribute `refresh_engine.resource.interrupted`. Resource
     spans are only started while their refresh span is open. The default
     [`AsyncEventPublisher`][refresh_engine.AsyncEventPublisher] always delivers
     the event that closes a lifecycle whose start it delivered, even when its

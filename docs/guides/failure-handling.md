@@ -5,11 +5,11 @@ advance stored state. Failures are reported in the result rather than raised.
 
 ## Where failures appear
 
-A [`RefreshResult`][refresh_engine.RefreshResult] reports failures in three places:
+A [`RefreshResult`](../api/models.md#refresh_engine.RefreshResult) reports failures in three places:
 
-- `errors` holds one [`RefreshIssue`][refresh_engine.RefreshIssue] per failed
+- `errors` holds one [`RefreshIssue`](../api/models.md#refresh_engine.RefreshIssue) per failed
   resource, plus one for a failure of the refresh as a whole. Each issue names its
-  [`RefreshPhase`][refresh_engine.RefreshPhase], the affected `resource_id` (or
+  [`RefreshPhase`](../api/models.md#refresh_engine.RefreshPhase), the affected `resource_id` (or
   `None`), a message, and the exception type.
 - `executions` holds the outcome of every planned operation, including attempts and
   duration.
@@ -91,7 +91,7 @@ config = RefreshConfig(
 
 ## Timeouts
 
-[`TimeoutConfig`][refresh_engine.TimeoutConfig] bounds each phase in seconds:
+[`TimeoutConfig`](../api/models.md#refresh_engine.TimeoutConfig) bounds each phase in seconds:
 
 | Timeout | Bounds |
 | --- | --- |

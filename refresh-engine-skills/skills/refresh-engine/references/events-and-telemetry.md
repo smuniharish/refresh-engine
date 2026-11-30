@@ -21,9 +21,9 @@ Optional OpenTelemetry integration is installed with the `otel` extra:
 pip install "refresh-engine[otel]"
 ```
 
-The handler is `refresh_engine.otel.OpenTelemetryEventHandler`. See the
-installed version's documentation for its constructor and event details; this
-guide does not assume additional configuration or lifecycle behavior.
+The handler is `refresh_engine.otel.OpenTelemetryEventHandler`. The extra adds
+the OpenTelemetry API; the application installs and configures the SDK and
+exporters, then passes a tracer and meter to the handler.
 
 By default, spans omit resource and correlation IDs. Pass
 `record_identifiers=True` only when those IDs are safe to export.

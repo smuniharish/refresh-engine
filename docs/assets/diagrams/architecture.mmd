@@ -1,7 +1,7 @@
 flowchart TB
     subgraph engine["refresh-engine"]
         direction LR
-        triggers["<b>Triggers</b><br/>refresh() · submit()<br/>AsyncScheduler<br/>ExternalSchedulerAdapter"]
+        triggers["<b>Triggers</b><br/>refresh(RefreshRequest)<br/>AsyncScheduler<br/>application callbacks"]
         coordinator["<b>Overlap policy</b><br/>coalesce · queue<br/>skip · cancel previous"]
         pipeline["<b>Refresh pipeline</b><br/>observe · detect<br/>plan · execute"]
         fingerprint["<b>FingerprintStrategy</b>"]

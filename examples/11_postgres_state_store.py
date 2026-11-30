@@ -13,16 +13,22 @@ from common import DictionarySource, Recorder
 from postgres_store import PostgresStateStore
 from psycopg_pool import AsyncConnectionPool
 
-from refresh_engine import RefreshEngine
+from refresh_engine import (
+    RefreshEngine,
+    RefreshEngineConfig,
+    RefreshRequest,
+)
 
 
 async def run_process(store: PostgresStateStore, contents: dict[str, int]) -> str:
     """Simulate one process lifetime: a fresh engine on the same database."""
     operation = Recorder()
     async with RefreshEngine(
-        DictionarySource(contents), operation, store=store
+        RefreshEngineConfig(
+            source=DictionarySource(contents), operation=operation, store=store
+        )
     ) as engine:
-        result = await engine.refresh()
+        result = await engine.refresh(RefreshRequest())
     return f"{result.status}, operations: {operation.take()}"
 
 

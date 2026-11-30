@@ -8,6 +8,7 @@ from refresh_engine import (
     FingerprintStrategy,
     PlanAction,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshRequest,
     Resource,
     ResourceFingerprint,
@@ -66,10 +67,12 @@ async def noop(
 
 async def main() -> None:
     source = ArticleSource()
-    async with RefreshEngine(source, noop, fingerprint=ContentHash()) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=source, operation=noop, fingerprint=ContentHash())
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         source.reads = 0
-        unchanged = await engine.refresh()
+        unchanged = await engine.refresh(RefreshRequest())
         print(
             f"reliable indicator: reads={source.reads}, "
             f"unchanged={unchanged.unchanged_count}"
@@ -78,25 +81,29 @@ async def main() -> None:
         source.articles["intro"] = {"title": "Intro", "body": "Hello", "views": 11}
         source.revisions["intro"] = "r2"
         source.reads = 0
-        counted = await engine.refresh()
+        counted = await engine.refresh(RefreshRequest())
         print(
             f"content hash:       reads={source.reads}, "
             f"modified={counted.modified_count}"
         )
 
     source = ArticleSource()
-    async with RefreshEngine(source, noop, fingerprint=PublishedFields()) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=noop, fingerprint=PublishedFields()
+        )
+    ) as engine:
+        await engine.refresh(RefreshRequest())
         source.articles["intro"] = {"title": "Intro", "body": "Hello", "views": 12}
         source.revisions["intro"] = "r3"
-        views_only = await engine.refresh()
+        views_only = await engine.refresh(RefreshRequest())
         print(
             f"custom strategy:    modified={views_only.modified_count}, "
             f"unchanged={views_only.unchanged_count}"
         )
         source.articles["intro"] = {"title": "Intro", "body": "Hi", "views": 12}
         source.revisions["intro"] = "r4"
-        edited = await engine.refresh()
+        edited = await engine.refresh(RefreshRequest())
         print(f"                    after an edit: modified={edited.modified_count}")
 
 

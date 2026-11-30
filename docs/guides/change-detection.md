@@ -8,11 +8,11 @@ proves nothing changed.
 
 | Strategy | Fingerprints | Algorithm name |
 | --- | --- | --- |
-| [`CompositeHash`][refresh_engine.CompositeHash] (default) | content, metadata, version, version token, and ETag | `sha256:composite` |
-| [`ContentHash`][refresh_engine.ContentHash] | content only | `sha256:content` |
-| [`MetadataHash`][refresh_engine.MetadataHash] | metadata only | `sha256:metadata` |
-| [`VersionTokenFingerprint`][refresh_engine.VersionTokenFingerprint] | the version token itself | `version-token` |
-| [`ETagFingerprint`][refresh_engine.ETagFingerprint] | the ETag itself | `etag` |
+| [`CompositeHash`](../api/fingerprints.md#refresh_engine.CompositeHash) (default) | content, metadata, version, version token, and ETag | `sha256:composite` |
+| [`ContentHash`](../api/fingerprints.md#refresh_engine.ContentHash) | content only | `sha256:content` |
+| [`MetadataHash`](../api/fingerprints.md#refresh_engine.MetadataHash) | metadata only | `sha256:metadata` |
+| [`VersionTokenFingerprint`](../api/fingerprints.md#refresh_engine.VersionTokenFingerprint) | the version token itself | `version-token` |
+| [`ETagFingerprint`](../api/fingerprints.md#refresh_engine.ETagFingerprint) | the ETag itself | `etag` |
 
 Choose the narrowest strategy that still covers everything your operation depends
 on. If the operation reads `snapshot.metadata`, `ContentHash` would miss metadata
@@ -23,9 +23,11 @@ Dependencies are never part of a fingerprint. The engine compares them separatel
 and reports a dependency-only change as `DEPENDENCY_CHANGED`.
 
 ```python
-from refresh_engine import ContentHash, RefreshEngine
+from refresh_engine import ContentHash, RefreshEngine, RefreshEngineConfig
 
-engine = RefreshEngine(source, operation, fingerprint=ContentHash())
+engine = RefreshEngine(
+    RefreshEngineConfig(source=source, operation=operation, fingerprint=ContentHash())
+)
 ```
 
 Fingerprints from different strategies never match, so switching strategies makes
@@ -33,7 +35,7 @@ the next refresh report every resource as modified once.
 
 ## Canonical hashing
 
-The built-in hash strategies use [`canonical_digest`][refresh_engine.canonical_digest],
+The built-in hash strategies use [`canonical_digest`](../api/fingerprints.md#refresh_engine.canonical_digest),
 which encodes a value into a canonical, type-tagged, length-prefixed byte string and
 returns its SHA-256 digest. Two values have the same digest exactly when they have
 the same canonical form, which is the same kind of value with the same contents.
@@ -68,7 +70,7 @@ finite `Decimal`, `UUID`, dates, times, `timedelta`, pure paths, enumerations,
 dataclass instances, and mappings, sets, and sequences of supported values. Any
 other type, NaN, infinities, self-referencing structures, and values nested too
 deeply for the interpreter's recursion limit raise
-[`FingerprintError`][refresh_engine.FingerprintError], which fails only the affected
+[`FingerprintError`](../api/errors.md#refresh_engine.FingerprintError), which fails only the affected
 resource.
 
 ### Digest stability
@@ -84,8 +86,8 @@ exactly as when you switch strategies.
 
 ### Writing a strategy
 
-Implement [`FingerprintStrategy`][refresh_engine.FingerprintStrategy], or subclass
-[`FingerprintStrategy`][refresh_engine.FingerprintStrategy], and hash exactly
+Implement [`FingerprintStrategy`](../api/contracts.md#refresh_engine.FingerprintStrategy), or subclass
+[`FingerprintStrategy`](../api/contracts.md#refresh_engine.FingerprintStrategy), and hash exactly
 the values that matter:
 
 ```python

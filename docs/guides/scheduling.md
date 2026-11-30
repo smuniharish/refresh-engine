@@ -2,14 +2,14 @@
 
 ## Interval scheduling
 
-[`AsyncScheduler`][refresh_engine.AsyncScheduler] runs a coroutine at a fixed
+[`AsyncScheduler`](../api/scheduling.md#refresh_engine.AsyncScheduler) runs a coroutine at a fixed
 interval on the running event loop, without blocking it:
 
 ```python
-from refresh_engine import AsyncScheduler, TriggerSource
+from refresh_engine import AsyncScheduler, RefreshRequest, TriggerSource
 
 scheduler = AsyncScheduler(
-    lambda: engine.refresh(trigger=TriggerSource.SCHEDULED),
+    lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED)),
     interval=300,
     run_immediately=True,
 )
@@ -47,14 +47,14 @@ When an asyncio-aware scheduler or application framework triggers a refresh, awa
 the engine from its callback and set the trigger to `EXTERNAL`:
 
 ```python
-from refresh_engine import TriggerSource
+from refresh_engine import RefreshRequest, TriggerSource
 
-result = await engine.refresh(trigger=TriggerSource.EXTERNAL)
+result = await engine.refresh(RefreshRequest(trigger=TriggerSource.EXTERNAL))
 ```
 
 ## Overlapping requests
 
-An engine runs one refresh at a time. [`OverlapPolicy`][refresh_engine.OverlapPolicy]
+An engine runs one refresh at a time. [`OverlapPolicy`](../api/models.md#refresh_engine.OverlapPolicy)
 decides what happens to requests that arrive meanwhile:
 
 | Policy | A new request while a refresh is running |
@@ -70,10 +70,19 @@ targeted requests merge into one that targets the union of their IDs and selecto
 An incremental and a targeted request therefore run separately.
 
 ```python
-from refresh_engine import OverlapPolicy, RefreshConfig, RefreshEngine
+from refresh_engine import (
+    OverlapPolicy,
+    RefreshConfig,
+    RefreshEngine,
+    RefreshEngineConfig,
+)
 
 engine = RefreshEngine(
-    source, operation, config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE)
+    RefreshEngineConfig(
+        source=source,
+        operation=operation,
+        config=RefreshConfig(overlap_policy=OverlapPolicy.QUEUE),
+    )
 )
 ```
 
@@ -86,9 +95,9 @@ engine = RefreshEngine(
   delivers pending events. `close(cancel=True)` cancels them instead; their callers
   receive results with status `CANCELLED`. `close(wait=False)` returns as soon as
   the engine stops accepting requests.
-- Requests submitted after `close()` raise
-  [`EngineClosedError`][refresh_engine.EngineClosedError].
-- Leaving `async with RefreshEngine(...)` closes the engine, and cancels active work
+- Refreshes requested after `close()` raise
+  [`EngineClosedError`](../api/errors.md#refresh_engine.EngineClosedError).
+- Leaving `async with RefreshEngine(config)` closes the engine, and cancels active work
   if the block raised.
 
 Stop the scheduler before closing the engine it drives; `async with engine,
@@ -100,10 +109,10 @@ The source, operation, fingerprint strategy, and state store of a refresh are pa
 of that refresh, which cannot finish until they return. Code that the refresh waits
 for must therefore never wait for the refresh:
 
-- `refresh()` and `submit()` awaited directly by these components raise
+- `refresh()` awaited directly by these components raise
   `RuntimeError` instead of waiting for themselves. To request a follow-up refresh,
   start it in a separate task that the refresh does not wait for, for example with
-  `asyncio.create_task(engine.refresh(...))`, or request it after the refresh
+  `asyncio.create_task(engine.refresh(request))`, or request it after the refresh
   returns.
 - `close()` awaited directly by these components returns without waiting.
 - The engine cannot detect waits routed through another task, for example with

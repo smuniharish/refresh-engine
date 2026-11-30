@@ -11,7 +11,9 @@ from refresh_engine import (
     InMemoryMetrics,
     MetricsEventHandler,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshEvent,
+    RefreshRequest,
     StructlogEventHandler,
 )
 from tests.support import EventRecorder, FakeSource, RecordingOperation
@@ -27,8 +29,12 @@ def recorded() -> tuple[AsyncEventPublisher, EventRecorder]:
 async def test_a_refresh_emits_its_lifecycle_in_order() -> None:
     events, recorder = recorded()
     source = FakeSource({"a": 1, "b": 2}, dependencies={"b": {"a"}})
-    async with RefreshEngine(source, RecordingOperation(), events=events) as engine:
-        result = await engine.refresh(correlation_id="request-7")
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=RecordingOperation(), events=events
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest(correlation_id="request-7"))
     assert recorder.kinds() == [
         EventKind.REFRESH_STARTED,
         EventKind.DISCOVERY_STARTED,
@@ -98,9 +104,11 @@ async def test_a_refresh_emits_its_lifecycle_in_order() -> None:
 async def test_request_metadata_is_attached_to_the_started_event() -> None:
     events, recorder = recorded()
     async with RefreshEngine(
-        FakeSource({}), RecordingOperation(), events=events
+        RefreshEngineConfig(
+            source=FakeSource({}), operation=RecordingOperation(), events=events
+        )
     ) as engine:
-        await engine.refresh(metadata={"tenant": "acme"})
+        await engine.refresh(RefreshRequest(metadata={"tenant": "acme"}))
     assert recorder.attributes(EventKind.REFRESH_STARTED) == {
         "mode": "incremental",
         "trigger": "manual",
@@ -111,11 +119,13 @@ async def test_request_metadata_is_attached_to_the_started_event() -> None:
 async def test_a_refresh_without_changes_persists_nothing() -> None:
     events, recorder = recorded()
     async with RefreshEngine(
-        FakeSource({"a": 1}), RecordingOperation(), events=events
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=RecordingOperation(), events=events
+        )
     ) as engine:
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
         recorder.events.clear()
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     kinds = recorder.kinds()
     assert EventKind.EXECUTION_STARTED not in kinds
     assert EventKind.STATE_PERSISTED not in kinds
@@ -126,8 +136,12 @@ async def test_failure_events_carry_the_exception() -> None:
     events, recorder = recorded()
     error = RuntimeError("write rejected")
     operation = RecordingOperation(failures={"a": error})
-    async with RefreshEngine(FakeSource({"a": 1}), operation, events=events) as engine:
-        await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, events=events
+        )
+    ) as engine:
+        await engine.refresh(RefreshRequest())
     (failed,) = recorder.of(EventKind.RESOURCE_REFRESH_FAILED)
     assert failed.error is error
     assert failed.attributes["error_type"] == "RuntimeError"
@@ -141,9 +155,13 @@ async def test_refresh_failed_event_carries_the_refresh_level_exception() -> Non
     events, recorder = recorded()
     error = ConnectionError("offline")
     async with RefreshEngine(
-        FakeSource({}, discovery_error=error), RecordingOperation(), events=events
+        RefreshEngineConfig(
+            source=FakeSource({}, discovery_error=error),
+            operation=RecordingOperation(),
+            events=events,
+        )
     ) as engine:
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     (terminal,) = recorder.of(EventKind.REFRESH_FAILED)
     assert terminal.error is error
 
@@ -170,9 +188,11 @@ async def test_events_are_not_built_without_subscribers() -> None:
     publisher = CountingPublisher()
     operation = RecordingOperation(failures={"a": RuntimeError("x")})
     async with RefreshEngine(
-        FakeSource({"a": 1, "b": 1}), operation, events=publisher
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1, "b": 1}), operation=operation, events=publisher
+        )
     ) as engine:
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     assert publisher.published == 0
 
 
@@ -181,9 +201,15 @@ async def test_structlog_handler_logs_refreshes_end_to_end() -> None:
     events.subscribe(StructlogEventHandler())
     with capture_logs() as logs:
         async with RefreshEngine(
-            FakeSource({"a": 1}), RecordingOperation(), events=events
+            RefreshEngineConfig(
+                source=FakeSource({"a": 1}),
+                operation=RecordingOperation(),
+                events=events,
+            )
         ) as engine:
-            result = await engine.refresh(metadata={"api_key": "secret"})
+            result = await engine.refresh(
+                RefreshRequest(metadata={"api_key": "secret"})
+            )
     completed = [log for log in logs if log["event"] == "refresh_completed"]
     assert len(completed) == 1
     assert completed[0]["refresh_id"] == result.refresh_id
@@ -197,9 +223,13 @@ async def test_metrics_handler_counts_refreshes_end_to_end() -> None:
     metrics = InMemoryMetrics()
     events.subscribe(MetricsEventHandler(metrics))
     async with RefreshEngine(
-        FakeSource({"a": 1, "b": 2}), RecordingOperation(), events=events
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1, "b": 2}),
+            operation=RecordingOperation(),
+            events=events,
+        )
     ) as engine:
-        await engine.refresh()
+        await engine.refresh(RefreshRequest())
     counters, observations = metrics.snapshot()
     assert (
         counters[
@@ -226,8 +256,12 @@ async def test_fast_operations_yield_so_a_small_queue_never_drops_events() -> No
     source = FakeSource(
         {f"r{index}": index for index in range(3000)}, asynchronous=False
     )
-    async with RefreshEngine(source, RecordingOperation(), events=events) as engine:
-        result = await engine.refresh()
+    async with RefreshEngine(
+        RefreshEngineConfig(
+            source=source, operation=RecordingOperation(), events=events
+        )
+    ) as engine:
+        result = await engine.refresh(RefreshRequest())
 
     assert result.refreshed_count == 3000
     assert events.dropped == 0

@@ -22,6 +22,7 @@ from refresh_engine import (
     EventPublisher,
     PlanAction,
     RefreshEngine,
+    RefreshEngineConfig,
     RefreshEvent,
     RefreshRequest,
     Resource,
@@ -1359,8 +1360,12 @@ async def test_lifecycles_left_open_by_the_last_unsubscribe_are_closed() -> None
         assert publisher.open_lifecycles == 2
         publisher.unsubscribe(recorder)
 
-    engine = RefreshEngine(FakeSource({"a": 1}), operation, events=publisher)
-    await engine.refresh()
+    engine = RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1}), operation=operation, events=publisher
+        )
+    )
+    await engine.refresh(RefreshRequest())
     await engine.close()
     await drain(publisher)
 
@@ -1389,9 +1394,13 @@ async def test_engine_events_share_one_lifecycle_identity_per_refresh() -> None:
     ) -> None:
         return None
 
-    engine = RefreshEngine(FakeSource({"a": 1, "b": 2}), operation, events=publisher)
-    await engine.refresh()
-    await engine.refresh()
+    engine = RefreshEngine(
+        RefreshEngineConfig(
+            source=FakeSource({"a": 1, "b": 2}), operation=operation, events=publisher
+        )
+    )
+    await engine.refresh(RefreshRequest())
+    await engine.refresh(RefreshRequest())
     await engine.close()
     await drain(publisher)
 

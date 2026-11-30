@@ -2,8 +2,8 @@
 
 Every integration provides a **source**, which lists and reads resources, and an
 **operation**, which applies changes to a destination. Sources subclass
-[`ResourceSource`][refresh_engine.ResourceSource]. An operation can be an
-asynchronous function or a [`RefreshOperation`][refresh_engine.RefreshOperation]
+[`ResourceSource`](../api/contracts.md#refresh_engine.ResourceSource). An operation can be an
+asynchronous function or a [`RefreshOperation`](../api/contracts.md#refresh_engine.RefreshOperation)
 subclass.
 
 ## Implementing a source
@@ -48,7 +48,7 @@ class DocumentSource(ResourceSource):
 
 ### Discovery
 
-`discover()` returns a [`DiscoveryResult`][refresh_engine.DiscoveryResult]:
+`discover()` returns a [`DiscoveryResult`](../api/models.md#refresh_engine.DiscoveryResult):
 
 - `resources` may be a list or any iterable, or an asynchronous iterable that the
   engine consumes as a stream.
@@ -68,7 +68,7 @@ twice.
 ### Snapshots
 
 `snapshot()` reads one discovered resource and returns a
-[`ResourceSnapshot`][refresh_engine.ResourceSnapshot] with the same `resource_id`.
+[`ResourceSnapshot`](../api/models.md#refresh_engine.ResourceSnapshot) with the same `resource_id`.
 Its `content` is passed to the operation and, together with `metadata`, `version`,
 `version_token`, and `etag`, fingerprinted by the default strategy. A snapshot may
 also report `dependencies`; when it leaves them as `None`, the dependencies declared
@@ -117,7 +117,7 @@ async def publish(
   its current snapshot.
 - For `PlanAction.DELETE`, `resource` carries only the ID of the deleted resource
   and `snapshot` is `None`.
-- `request` is the [`RefreshRequest`][refresh_engine.RefreshRequest] that planned the
+- `request` is the [`RefreshRequest`](../api/models.md#refresh_engine.RefreshRequest) that planned the
   operation, including its trigger, metadata, and correlation ID.
 
 Raise an exception to report a failure. The resource's state is not advanced, so the
@@ -125,7 +125,7 @@ next refresh tries again. Configure [retries and timeouts](failure-handling.md) 
 the engine rather than inside the operation.
 
 For an operation implemented as a class, subclass
-[`RefreshOperation`][refresh_engine.RefreshOperation] and implement its asynchronous
+[`RefreshOperation`](../api/contracts.md#refresh_engine.RefreshOperation) and implement its asynchronous
 `__call__` method.
 
 !!! warning "Make operations idempotent and cancellation-friendly"
