@@ -6,13 +6,12 @@
 [![Documentation](https://readthedocs.org/projects/refresh-engine/badge/?version=latest)](https://refresh-engine.readthedocs.io/en/latest/)
 [![License](https://img.shields.io/pypi/l/refresh-engine)](https://github.com/smuniharish/refresh-engine/blob/HEAD/LICENSE)
 
-**Keep anything in sync with its source by refreshing only what changed.**
+**Refresh search indexes, caches, and embeddings when their sources change.**
 
-refresh-engine is an asyncio-first, domain-neutral Python library for keeping
-derived data current: search indexes, caches, embeddings, configuration,
-registries, or anything else built from a source. You describe how to list and
-read resources and how to apply a change; the engine detects what changed,
-plans the work in dependency order, runs it safely, and remembers the outcome.
+refresh-engine is a Python library for async refresh jobs. You provide a source
+that lists and reads resources and an operation that updates the destination.
+The engine detects changes, runs dependencies first, and records the outcome
+for the next refresh. The same setup works for configuration and registries.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/smuniharish/refresh-engine/HEAD/docs/assets/diagrams/pipeline-dark.png">
@@ -26,13 +25,15 @@ plans the work in dependency order, runs it safely, and remembers the outcome.
   version tokens, skip reading unchanged resources entirely.
 - **Four refresh modes.** Incremental, full, dependency-aware, and targeted
   refreshes, with targets chosen by ID or by composable selectors.
-- **Dependency ordering.** Dependencies are refreshed before their dependents,
-  changes propagate to everything that depends on them, and cycles are isolated.
-- **Safe by default.** Bounded concurrency, retries with jittered exponential
-  backoff, timeouts, and fail-fast or best-effort policies. A partial discovery
-  never deletes anything, and failed work is retried by the next refresh.
-- **Durable state.** State advances only for successful resources, in one atomic
-  commit per refresh. Use the in-memory store or plug in your own database.
+- **Dependency ordering.** The engine runs planned dependencies before their
+  dependents and isolates cycles. Dependency-aware mode also refreshes
+  dependents of changed resources.
+- **Failure handling.** Set timeouts and concurrency limits, retry with backoff,
+  and choose whether a failure stops new work. An incomplete listing never
+  triggers deletions.
+- **State stores.** State changes use one atomic transaction when there is
+  something to write. Use the in-memory store or provide a durable store to
+  keep state across restarts.
 - **Scheduling and overlap control.** A drift-free interval scheduler and
   policies that coalesce, queue, skip, or supersede overlapping requests.
 - **Observability.** Typed lifecycle events with correlation IDs, structured
@@ -126,15 +127,16 @@ success: refreshed 2 {'apples': 120, 'pears': 80}
 success: modified 1, deleted 1 {'pears': 75}
 ```
 
-The second refresh touches only the modified and the deleted resource. Continue
+On the second refresh, the engine updates `pears` and removes `apples`. Continue
 with the [getting started guide](https://refresh-engine.readthedocs.io/en/latest/getting-started/)
 to add durable state, dependencies, scheduling, and logging.
 
 ## Performance
 
-The engine's overhead is small next to real I/O: with in-memory sources, a full
-refresh of 100,000 resources takes about 3 seconds, and an incremental refresh
-that finds nothing changed takes about half a second. See the
+In the recorded Windows benchmark on CPython 3.15, a full refresh of 100,000
+in-memory resources took about six seconds. An unchanged incremental refresh
+took about half a second with reliable change indicators. Neither measurement
+includes external I/O. See the
 [benchmarks](https://github.com/smuniharish/refresh-engine/blob/HEAD/benchmarks/README.md)
 for the method and details.
 

@@ -32,13 +32,13 @@ source and operation carry all domain knowledge, so the same engine refreshes
 documents, configuration, files, plugin registries, or search indexes.
 
 **Safety before speed.** A failed or partial discovery never deletes anything. A
-failed operation never advances stored state. A failing resource never blocks
-unrelated resources, and a failing dependency skips only its dependents. Every
-failed resource is retried by a later refresh.
+failed operation does not mark the resource as refreshed. Best-effort mode skips
+the dependents of a failed operation, while unrelated work can continue. Fail-fast
+mode stops starting new work. Failed resources remain eligible for a later refresh.
 
-**Work proportional to change.** Reliable cheap indicators skip reading unchanged
-resources, fingerprints skip refreshing them, and only changed state is written. The
-cost of a refresh follows the amount of change rather than the population size.
+**Skip unnecessary reads and writes.** The engine still lists the resources.
+Reliable cheap indicators avoid reading unchanged snapshots, and incremental
+mode uses fingerprints to avoid rerunning operations on unchanged resources.
 
 **Results, not exceptions.** Operational failures, such as an unavailable source, a
 broken snapshot, or a rejected write, are reported in the result with their phase,

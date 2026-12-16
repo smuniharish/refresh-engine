@@ -5,15 +5,12 @@ hide:
 
 # refresh-engine
 
-**Keep a destination in sync with a changing collection of resources, and only do
-the work that changed.**
+**Refresh search indexes, caches, and embeddings when their sources change.**
 
-refresh-engine is an asyncio-first Python library. It discovers your resources,
-detects what changed since the last successful refresh, plans the work in
-dependency order, and runs your refresh operation with bounded concurrency,
-retries, and transactional state. It knows nothing about your domain: you describe
-how to list and read resources and what to do with them, and the engine takes care
-of everything in between.
+refresh-engine is a Python library for async refresh jobs. You provide a source
+that lists and reads resources and an operation that updates the destination.
+The engine detects changes, plans the work in dependency order, and records the
+outcome for the next refresh.
 
 ![The refresh pipeline](assets/diagrams/pipeline-light.png#only-light)
 ![The refresh pipeline](assets/diagrams/pipeline-dark.png#only-dark)
@@ -24,24 +21,23 @@ of everything in between.
 
     ---
 
-    Deterministic fingerprints skip every resource that did not change, and with
-    reliable cheap indicators a refresh of 100,000 unchanged resources reads none
-    of them.
+    Incremental refreshes compare fingerprints to skip operations on unchanged
+    resources. A reliable ETag or version token also lets the engine skip
+    reading the snapshot.
 
 -   :material-graph-outline:{ .lg .middle } **Dependency-aware**
 
     ---
 
-    Changes propagate to dependent resources, operations run dependencies first,
-    failures skip only the affected dependents, and cycles are isolated.
+    The engine runs planned dependencies before their dependents and isolates
+    cycles. Dependency-aware mode also refreshes dependents of changed resources.
 
--   :material-shield-check-outline:{ .lg .middle } **Safe by design**
+-   :material-shield-check-outline:{ .lg .middle } **Deletion and failure handling**
 
     ---
 
-    A failed or partial discovery never deletes anything, failed operations never
-    advance state, and resources that need another attempt are retried
-    automatically.
+    A failed or incomplete listing never triggers deletions. A failed operation
+    does not mark its resource as successfully refreshed.
 
 -   :material-tune-variant:{ .lg .middle } **Production controls**
 
@@ -134,8 +130,8 @@ success: refreshed 2 {'apples': 120, 'pears': 80}
 success: modified 1, deleted 1 {'pears': 75}
 ```
 
-The second refresh touches only the modified and the deleted resource. The
-[examples](examples.md) show every feature in action.
+On the second refresh, the engine updates `pears` and removes `apples`. The
+[examples](examples.md) show other modes and how to add scheduling and state stores.
 
 ## Downloads
 

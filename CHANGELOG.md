@@ -41,6 +41,19 @@
   Engine events identify their refresh lifecycle, so the handler ignores replayed
   events of finished refreshes while tracing delayed starts from any publisher.
 
+### Fixed
+
+- `RefreshResult` copies and validates its errors, warnings, and executions as
+  tuples. Metadata and event attributes reject non-mapping inputs.
+- Refresh operations and event handlers accept async callable instances, including
+  when wrapped with `functools.partial`, and apply the same validation to both APIs.
+- `AsyncScheduler` validates `run_immediately` and its event publisher at
+  construction.
+- Log redaction now covers escaped quotes in quoted credential values and
+  exceptions logged when rollback is cancelled.
+- The PostgreSQL example uses a separate schema for each run instead of clearing
+  an existing state table.
+
 ## [1.1.0] - 2026-11-24
 
 ### Added
