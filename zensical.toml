@@ -1,6 +1,6 @@
 [project]
 site_name = "refresh-engine"
-site_description = "Asyncio-first, domain-neutral change detection and dependency-aware refresh orchestration for Python."
+site_description = "Async Python library for incremental, dependency-aware refreshes of search indexes, caches, and other derived data."
 site_url = "https://refresh-engine.readthedocs.io/en/latest/"
 site_author = "S. Muni Harish"
 repo_url = "https://github.com/smuniharish/refresh-engine"

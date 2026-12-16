@@ -119,7 +119,7 @@ The source, operation, fingerprint strategy, and state store of a refresh are pa
 of that refresh, which cannot finish until they return. Code that the refresh waits
 for must therefore never wait for the refresh:
 
-- `refresh()` awaited directly by these components raise
+- `refresh()` awaited directly by these components raises
   `RuntimeError` instead of waiting for themselves. To request a follow-up refresh,
   start it in a separate task that the refresh does not wait for, for example with
   `asyncio.create_task(engine.refresh(request))`, or request it after the refresh

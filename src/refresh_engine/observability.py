@@ -104,6 +104,8 @@ def redact_text(text: str) -> str:
     [`default_redactor`][refresh_engine.default_redactor], including quoted keys
     and values as written by `repr` and JSON.
 
+    For raw `Cookie:` and `Set-Cookie:` headers, it redacts the rest of the line.
+
     Pattern-based redaction cannot recognize every secret; a bare credential
     without a recognizable key, URL, or authorization scheme is left unchanged.
 

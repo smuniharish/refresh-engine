@@ -35,6 +35,7 @@ from refresh_engine.contracts import (
     ResourceSource,
     StateStore,
     StateTransaction,
+    selector_matches,
 )
 from refresh_engine.events import EventKind, EventPublisher
 from refresh_engine.models import (
@@ -249,7 +250,7 @@ class RefreshPipeline:
         matched = False
         try:
             for resource_id, resource in discovered.items():
-                if selector.matches(resource):
+                if selector_matches(selector, resource):
                     matched = True
                     targets.append(resource)
                 elif resource_id in ids:

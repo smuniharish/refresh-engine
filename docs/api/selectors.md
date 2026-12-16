@@ -111,7 +111,7 @@ Select resources for which a synchronous predicate returns a truthy value.
 **Raises**
 
 - `TypeError`: If the predicate is not a synchronous callable or returns an
-    awaitable or asynchronous generator.
+    awaitable, a generator, or an asynchronous generator.
 
 ### `matches` {#refresh_engine.PredicateSelector.matches}
 

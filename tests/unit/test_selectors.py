@@ -332,6 +332,14 @@ def test_predicate_selector_rejects_async_generators() -> None:
         PredicateSelector(predicate).matches(Resource("a"))
 
 
+def test_predicate_selector_rejects_generators() -> None:
+    def predicate(_: Resource) -> Generator[bool, None, None]:
+        yield False
+
+    with pytest.raises(TypeError, match="predicate must not return a generator"):
+        PredicateSelector(predicate).matches(Resource("a"))
+
+
 def test_predicate_selectors_compare_by_predicate() -> None:
     def first(resource: Resource) -> bool:
         return True

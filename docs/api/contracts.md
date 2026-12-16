@@ -343,7 +343,7 @@ Selectors combine with `&` (all must match), `|` (any must match), and `~`
 def matches(self, resource: Resource, /) -> bool: ...
 ```
 
-Return whether `resource` is selected.
+Return `True` or `False` synchronously, not a truthy stand-in.
 
 <!-- /api -->
 

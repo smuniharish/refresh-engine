@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Coroutine, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
+from inspect import iscoroutine
 from math import inf
 from types import MappingProxyType, TracebackType
 from typing import TYPE_CHECKING, Any, Self
@@ -249,7 +250,7 @@ class ResourceSelector(ABC):
 
     @abstractmethod
     def matches(self, resource: Resource, /) -> bool:
-        """Return whether `resource` is selected."""
+        """Return `True` or `False` synchronously, not a truthy stand-in."""
 
     def __and__(self, other: ResourceSelector) -> ResourceSelector:
         """Select resources matched by both selectors."""
@@ -331,6 +332,16 @@ def _is_selector(value: object) -> bool:
     return isinstance(value, ResourceSelector)
 
 
+def selector_matches(selector: ResourceSelector, resource: Resource) -> bool:
+    """Evaluate one selector without coercing an invalid return value."""
+    result: object = selector.matches(resource)
+    if type(result) is bool:
+        return result
+    if iscoroutine(result):
+        result.close()
+    raise TypeError("ResourceSelector.matches() must return a bool")
+
+
 def selector_union(
     first: ResourceSelector, second: ResourceSelector
 ) -> ResourceSelector:
@@ -351,7 +362,7 @@ class _AllOf(ResourceSelector):
     selectors: tuple[ResourceSelector, ...]
 
     def matches(self, resource: Resource, /) -> bool:
-        return all(selector.matches(resource) for selector in self.selectors)
+        return all(selector_matches(selector, resource) for selector in self.selectors)
 
 
 @dataclass(frozen=True, slots=True)
@@ -359,7 +370,7 @@ class _AnyOf(ResourceSelector):
     selectors: tuple[ResourceSelector, ...]
 
     def matches(self, resource: Resource, /) -> bool:
-        return any(selector.matches(resource) for selector in self.selectors)
+        return any(selector_matches(selector, resource) for selector in self.selectors)
 
 
 @dataclass(frozen=True, slots=True)
@@ -367,4 +378,4 @@ class _Not(ResourceSelector):
     selector: ResourceSelector
 
     def matches(self, resource: Resource, /) -> bool:
-        return not self.selector.matches(resource)
+        return not selector_matches(self.selector, resource)

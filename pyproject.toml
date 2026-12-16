@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "refresh-engine"
 version = "3.0.0"
-description = "Asyncio-first, domain-neutral change detection and dependency-aware refresh orchestration for Python."
+description = "Async Python library for incremental, dependency-aware refreshes of search indexes, caches, and other derived data."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"

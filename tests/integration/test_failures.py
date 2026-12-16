@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Iterator, Mapping
+import operator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any, cast
 
 import pytest
@@ -19,6 +20,7 @@ from refresh_engine import (
     EventKind,
     FailurePolicy,
     FingerprintStrategy,
+    IDSelector,
     InMemoryStateStore,
     PlanAction,
     PredicateSelector,
@@ -33,6 +35,7 @@ from refresh_engine import (
     RefreshStatus,
     Resource,
     ResourceFingerprint,
+    ResourceSelector,
     ResourceSnapshot,
     ResourceState,
     RetryConfig,
@@ -804,6 +807,52 @@ async def test_selector_failure_fails_the_refresh() -> None:
     (issue,) = result.errors
     assert issue.phase is RefreshPhase.PLANNING
     assert issue.message == "the selector failed: 'tags'"
+
+
+async def selector_coroutine() -> bool:
+    return True
+
+
+@pytest.mark.parametrize(
+    "compose",
+    [
+        lambda selector: selector,
+        lambda selector: IDSelector("a") & selector,
+        lambda selector: IDSelector("b") | selector,
+        operator.invert,
+    ],
+    ids=("direct", "and", "or", "not"),
+)
+@pytest.mark.parametrize(
+    "outcome", [lambda: 1, selector_coroutine], ids=("truthy", "coroutine")
+)
+async def test_invalid_selector_result_fails_before_operations(
+    compose: Callable[[ResourceSelector], ResourceSelector],
+    outcome: Callable[[], object],
+) -> None:
+    class InvalidSelector(ResourceSelector):
+        def matches(self, resource: Resource, /) -> bool:
+            return cast(bool, outcome())
+
+    operation = RecordingOperation()
+    async with RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=operation)
+    ) as engine:
+        result = await engine.refresh(
+            RefreshRequest(
+                mode=RefreshMode.TARGETED, selector=compose(InvalidSelector())
+            )
+        )
+
+    assert result.status is RefreshStatus.FAILED
+    (issue,) = result.errors
+    assert issue.phase is RefreshPhase.PLANNING
+    assert issue.exception_type == "TypeError"
+    assert (
+        issue.message
+        == "the selector failed: ResourceSelector.matches() must return a bool"
+    )
+    assert operation.calls == []
 
 
 async def test_unexpected_errors_are_reported_as_refresh_failures() -> None:

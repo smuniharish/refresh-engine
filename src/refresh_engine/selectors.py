@@ -111,7 +111,7 @@ class PredicateSelector(ResourceSelector):
 
     Raises:
         TypeError: If the predicate is not a synchronous callable or returns an
-            awaitable or asynchronous generator.
+            awaitable, a generator, or an asynchronous generator.
     """
 
     predicate: Callable[[Resource], object]
@@ -132,4 +132,6 @@ class PredicateSelector(ResourceSelector):
             raise TypeError("predicate must not return an awaitable")
         if isasyncgen(value):
             raise TypeError("predicate must not return an asynchronous generator")
+        if isgenerator(value):
+            raise TypeError("predicate must not return a generator")
         return bool(value)

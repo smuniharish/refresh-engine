@@ -392,6 +392,7 @@ def test_structlog_handler_logs_a_non_sensitive_exception_with_its_traceback() -
             "header Authorization: Bearer eyJ.abc",
             "Authorization: [REDACTED] [REDACTED]",
         ),
+        ("Cookie: first=dummy-a; second=dummy-b", "Cookie: [REDACTED]"),
         ("{'secret': 'x', 'mode': 'full'}", "{'secret': '[REDACTED]', 'mode': 'full'}"),
         ('{"accessToken": "x y"}', '{"accessToken": "[REDACTED]"}'),
     ],
@@ -405,7 +406,16 @@ def test_structlog_handler_redacts_credentials_in_exception_messages(
 
     assert secret_free.endswith(expected)
     assert "\nRuntimeError: " in secret_free
-    for secret in ("hunter2", "abc123", "tok-9", "s3cret", "eyJ.abc", "x y"):
+    for secret in (
+        "hunter2",
+        "abc123",
+        "tok-9",
+        "s3cret",
+        "eyJ.abc",
+        "x y",
+        "dummy-a",
+        "dummy-b",
+    ):
         assert secret not in secret_free
 
 
@@ -519,6 +529,16 @@ def test_structlog_handler_omits_the_exception_without_an_error() -> None:
         ("Basic dXNlcjpwYXNz", "Basic [REDACTED]"),
         ("client_secret = abc; next", "client_secret = [REDACTED]; next"),
         ("DB_PASSWORD='p w'", "DB_PASSWORD='[REDACTED]'"),
+        (
+            "sEt-CoOkIe: first=dummy-a; Path=/; HttpOnly\r\n"
+            "Set-Cookie: second=dummy-b; Secure\r\nContent-Type: text/plain",
+            "sEt-CoOkIe: [REDACTED]\r\nSet-Cookie: [REDACTED]\r\n"
+            "Content-Type: text/plain",
+        ),
+        (
+            '{"Cookie": "first=dummy-a; second=dummy-b", "mode": "full"}',
+            '{"Cookie": "[REDACTED]", "mode": "full"}',
+        ),
     ],
 )
 def test_redact_text(text: str, expected: str) -> None:
@@ -529,22 +549,32 @@ def test_redact_exception_without_a_traceback() -> None:
     assert redact_exception(ValueError("token=abc")) == "ValueError: token=[REDACTED]"
 
 
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("password=dummy-a", "password=[REDACTED]"),
+        ("Cookie: first=dummy-a; second=dummy-b", "Cookie: [REDACTED]"),
+    ],
+)
 async def test_stdlib_failure_logs_are_redacted(
     caplog: pytest.LogCaptureFixture,
+    message: str,
+    expected: str,
 ) -> None:
     caplog.set_level(logging.WARNING, logger="refresh_engine")
     publisher = AsyncEventPublisher()
 
     async def failing(item: RefreshEvent) -> None:
-        raise RuntimeError("password=hunter2")
+        raise RuntimeError(message)
 
     publisher.subscribe(failing)
     publisher.publish(RefreshEvent(EventKind.REFRESH_STARTED))
     await publisher.drain()
 
     (record,) = [item for item in caplog.records if item.name == "refresh_engine"]
-    assert record.getMessage().endswith("RuntimeError: password=[REDACTED]")
-    assert "hunter2" not in record.getMessage()
+    assert record.getMessage().endswith(f"RuntimeError: {expected}")
+    assert "dummy-a" not in record.getMessage()
+    assert "dummy-b" not in record.getMessage()
     assert record.exc_info is None
 
 

@@ -31,8 +31,8 @@ The engine provides:
 source and operation carry all domain knowledge, so the same engine refreshes
 documents, configuration, files, plugin registries, or search indexes.
 
-**Safety before speed.** A failed or partial discovery never deletes anything. A
-failed operation does not mark the resource as refreshed. Best-effort mode skips
+**Deletion and retry rules.** Only a complete discovery can schedule a deletion.
+A failed operation does not mark the resource as refreshed. Best-effort mode skips
 the dependents of a failed operation, while unrelated work can continue. Fail-fast
 mode stops starting new work. Failed resources remain eligible for a later refresh.
 
@@ -48,11 +48,11 @@ invalid arguments.
 **Explicit ownership of concurrency.** Every background task has an owner and a
 shutdown path. Engines and schedulers are asynchronous context managers, cancellation
 propagates cooperatively, and shutdown either waits for running work or cancels it
-deliberately. Code that a refresh or a scheduled run waits for can close or stop
-what it belongs to with `ShutdownOptions(wait=False)`, and a refresh awaited
-directly by the engine's
-own source or operation fails with an error instead of deadlocking. Each refresh
-runs in the context of the code that requested it.
+deliberately. To close an engine from its refresh operation or stop a scheduler
+from its callback, use `ShutdownOptions(wait=False)` to avoid waiting on your
+own work. A source or operation that directly awaits a refresh on its own engine
+gets an error instead of deadlocking. When queued requests coalesce, the engine
+uses the first request's execution context.
 
 **A small dependency footprint.** The engine relies on the standard library, plus
 [tenacity](https://tenacity.readthedocs.io) for retries and
@@ -63,14 +63,16 @@ runs in the context of the code that requested it.
 1. A discovery failure fails the refresh before any change is detected; it is never
    treated as an empty source.
 2. Deletions are inferred only from a complete discovery.
-3. State advances only for resources whose operation succeeded, and nothing advances
-   under the fail-fast policy when anything failed.
+3. Only a successful operation advances a resource's last successful refresh time.
+   The store can still record observation metadata or mark unchanged work for a
+   retry. Fail-fast errors prevent state commits; they cannot undo writes already
+   made by operations.
 4. Every refresh commits at most one state transaction.
 5. Fingerprints are deterministic and type-sensitive.
 6. Operations run after the operations of everything they depend on, and at most
    `max_concurrency` operations run at once.
-7. Every refresh publishes exactly one terminal event, and handler failures never
-   affect a refresh.
+7. When events are enabled, each refresh has one terminal event. Delivery depends
+   on the publisher; handler failures in the default publisher do not fail a refresh.
 8. Every background task is owned and stopped deterministically.
 
 The project validates these guarantees with unit, integration, and property-based

@@ -8,10 +8,10 @@
 
 **Refresh search indexes, caches, and embeddings when their sources change.**
 
-refresh-engine is a Python library for async refresh jobs. You provide a source
-that lists and reads resources and an operation that updates the destination.
-The engine detects changes, runs dependencies first, and records the outcome
-for the next refresh. The same setup works for configuration and registries.
+refresh-engine is a Python library for keeping derived data up to date from an
+async application. You write the code that reads the source and updates the
+destination. The engine compares each resource with its saved state, skips
+unchanged resources in incremental mode, and runs dependent updates in order.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/smuniharish/refresh-engine/HEAD/docs/assets/diagrams/pipeline-dark.png">
@@ -34,12 +34,13 @@ for the next refresh. The same setup works for configuration and registries.
 - **State stores.** State changes use one atomic transaction when there is
   something to write. Use the in-memory store or provide a durable store to
   keep state across restarts.
-- **Scheduling and overlap control.** A drift-free interval scheduler and
-  policies that coalesce, queue, skip, or supersede overlapping requests.
+- **Scheduling and overlap control.** Run on a fixed interval that skips missed
+  ticks, and choose whether overlapping requests coalesce, queue, skip, or
+  cancel earlier requests.
 - **Observability.** Typed lifecycle events with correlation IDs, structured
-  logging through [structlog](https://www.structlog.org) with secret redaction,
-  metrics, and optional OpenTelemetry spans and metrics using application-owned
-  providers.
+  logging through [structlog](https://www.structlog.org) with best-effort
+  credential redaction, and metrics. The optional OpenTelemetry adapter sends
+  spans and metrics to providers your application configures.
 - **Lightweight and typed.** Fully type-annotated, with two runtime
   dependencies: structlog and [tenacity](https://tenacity.readthedocs.io).
 
@@ -57,8 +58,9 @@ provides the SDK and exporters.
 
 ## Quick start
 
-Implement a source that lists and reads resources, and an operation that applies
-each change. The engine does the rest:
+This example keeps a search index in sync with an inventory. The source lists
+products and reads their counts. The operation updates or removes each index
+entry that the engine selects.
 
 <!-- test -->
 ```python
@@ -129,10 +131,10 @@ to add durable state, dependencies, scheduling, and logging.
 
 ## Performance
 
-In the recorded Windows benchmark on CPython 3.15, a full refresh of 100,000
-in-memory resources took about six seconds. An unchanged incremental refresh
-took about half a second with reliable change indicators. Neither measurement
-includes external I/O. See the
+In the recorded Windows benchmark for refresh-engine 2.0.0 on CPython 3.15,
+a full refresh of 100,000 in-memory resources took about six seconds. An unchanged
+incremental refresh took about half a second with reliable change indicators.
+Neither measurement includes external I/O. See the
 [benchmarks](https://github.com/smuniharish/refresh-engine/blob/HEAD/benchmarks/README.md)
 for the method and details.
 

@@ -195,11 +195,12 @@ handler renders the exception itself:
 - By default, [`redact_exception`](../api/observability.md#refresh_engine.redact_exception) formats the full
   traceback, including chained exceptions, exception groups, and notes, and passes
   it through [`redact_text`](../api/observability.md#refresh_engine.redact_text). The exception type, the
-  stack, and every non-sensitive part of the message are kept.
+  stack, and surrounding diagnostic text are kept.
 - `redact_text` removes values of credential-like keys written as `key=value`,
   `key: value`, or quoted JSON and Python mappings, credentials of `Bearer`,
   `Basic`, `Digest`, and `Token` authorization values, and the user information of
-  URLs such as `postgresql://user:password@host`.
+  URLs such as `postgresql://user:password@host`. It redacts raw `Cookie:` and
+  `Set-Cookie:` headers through the end of each line.
 - Pass `exception_redactor=` to render exceptions your own way. If it raises or
   returns something other than a string, the handler logs only the exception type
   and a note that the details were withheld, never the original text.

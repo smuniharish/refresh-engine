@@ -7,10 +7,10 @@ hide:
 
 **Refresh search indexes, caches, and embeddings when their sources change.**
 
-refresh-engine is a Python library for async refresh jobs. You provide a source
-that lists and reads resources and an operation that updates the destination.
-The engine detects changes, plans the work in dependency order, and records the
-outcome for the next refresh.
+refresh-engine is a Python library for keeping derived data up to date from an
+async application. You write the code that reads the source and updates the
+destination. The engine compares resources with their saved state and runs
+updates in dependency order.
 
 ![The refresh pipeline](assets/diagrams/pipeline-light.png#only-light)
 ![The refresh pipeline](assets/diagrams/pipeline-dark.png#only-dark)
@@ -43,8 +43,8 @@ outcome for the next refresh.
 
     ---
 
-    Bounded concurrency, retries with backoff, per-phase timeouts, overlap
-    policies, scheduling, graceful cancellation, structured logs, and metrics.
+    Limit concurrent work, retry transient failures, and decide what happens
+    when refresh requests overlap. Use lifecycle events to monitor runs.
 
 </div>
 
@@ -58,8 +58,9 @@ refresh-engine requires Python 3.12 or newer.
 
 ## A first refresh
 
-Implement a source that lists and reads resources, and an operation that applies
-each change. The engine does the rest:
+This example keeps a search index in sync with an inventory. The source lists
+products and reads their counts. The operation updates or removes each index
+entry that the engine selects.
 
 <!-- test -->
 ```python

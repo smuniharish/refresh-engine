@@ -25,6 +25,10 @@ _AUTH_SCHEME: Final = re.compile(
     r"\b(?P<scheme>Bearer|Basic|Digest|Token)(?P<space>\s+)[A-Za-z0-9\-._~+/=:]+",
     re.IGNORECASE,
 )
+_COOKIE_HEADER: Final = re.compile(
+    r"(?P<header>(?<![\w.-])(?:Set-Cookie|Cookie)[ \t]*:[ \t]*)[^\r\n]+",
+    re.IGNORECASE,
+)
 _PAIR: Final = re.compile(
     r"(?P<key>[A-Za-z_][\w.\-]*)(?P<quote>[\"']?)(?P<separator>\s*[:=]\s*)"
     r"(?:(?P<open>[\"'])(?:\\[^\n]|(?!(?P=open))[^\\\n])*+(?P=open)"
@@ -85,10 +89,11 @@ def redact_text(text: str) -> str:
     credentials of `Bearer`, `Basic`, `Digest`, and `Token` authorization values,
     and the values of credential-like `key=value` and `key: value` pairs,
     including quoted keys and values as written by `repr` and JSON.
+    Raw cookie headers are redacted through the end of the line.
     """
     text = _URL_USERINFO.sub(rf"\g<scheme>{REDACTED}@", text)
     text = _AUTH_SCHEME.sub(rf"\g<scheme>\g<space>{REDACTED}", text)
-    return _redact_pairs(text)
+    return _COOKIE_HEADER.sub(rf"\g<header>{REDACTED}", _redact_pairs(text))
 
 
 def redact_exception(error: BaseException) -> str:
