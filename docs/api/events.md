@@ -1,7 +1,8 @@
 # Events
 
-`EventHandler` is an abstract base class for asynchronous handlers. An asynchronous
-function is also accepted directly; `EventHandlerCallable` and `EventHandlerLike`
+`EventHandler` is an abstract base class for asynchronous handlers. Async
+functions, bound methods, and instances with an async `__call__` are also accepted;
+`EventHandlerCallable` and `EventHandlerLike`
 describe the accepted handler types. `AsyncEventPublisher` is the concrete
 in-process publisher. Its subscription and publication methods are synchronous;
 `drain()` is asynchronous.
@@ -314,10 +315,12 @@ Base class for asynchronous event handlers.
 *type alias* · `refresh_engine.EventHandlerCallable`
 
 ```python
-type EventHandlerCallable = Callable[[RefreshEvent], Awaitable[object]]
+type EventHandlerCallable = Callable[[RefreshEvent], Coroutine[Any, Any, object]]
 ```
 
-An asynchronous function accepted directly as an event handler.
+An async function, bound method, or callable instance with an async `__call__`.
+
+Also accepts a `functools.partial` of any of these.
 
 <!-- /api -->
 
@@ -621,7 +624,7 @@ of the same object.
 
 **Raises**
 
-- `TypeError`: If `handler` is not callable.
+- `TypeError`: If `handler` is not an async callable.
 
 ### `unsubscribe` {#refresh_engine.AsyncEventPublisher.unsubscribe}
 

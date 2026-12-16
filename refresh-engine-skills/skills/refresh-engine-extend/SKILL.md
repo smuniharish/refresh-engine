@@ -34,8 +34,9 @@ exact abstract signatures.
 
 1. Find the ABC that corresponds to the integration and implement its abstract
    members with the signatures shown in the extension template.
-2. Use a plain async function for an operation or event handler when that is
-   sufficient. Other extension objects subclass their ABC.
+2. Use an async function, bound async method, or instance with an async `__call__`
+   for an operation or event handler when that is sufficient. Other extension
+   objects subclass their ABC.
 3. Await `StateStore.transaction()`; implement `MetricsSink` writes and event
    handlers asynchronously.
 4. For a state backend, use `refresh_engine.testing.StateStoreContract` as the

@@ -44,7 +44,7 @@ class ApplicationSource(ResourceSource):
 
 
 class ApplicationOperation(RefreshOperation):
-    """Apply one change; a plain async function with this signature also works."""
+    """Apply one change; an async function or instance with async __call__ works."""
 
     async def __call__(
         self,
@@ -111,7 +111,7 @@ class ApplicationMetrics(MetricsSink):
 
 
 class ApplicationEvents(EventHandler):
-    """Handle lifecycle events; a plain async function also works."""
+    """Handle events; async functions and async __call__ instances also work."""
 
     async def __call__(self, event: RefreshEvent) -> None:
         """Handle one lifecycle event."""

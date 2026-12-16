@@ -3,8 +3,7 @@
 Every integration provides a **source**, which lists and reads resources, and an
 **operation**, which applies changes to a destination. Sources subclass
 [`ResourceSource`](../api/contracts.md#refresh_engine.ResourceSource). An operation can be an
-asynchronous function or a [`RefreshOperation`](../api/contracts.md#refresh_engine.RefreshOperation)
-subclass.
+async function, a bound async method, or an instance with an async `__call__`.
 
 ## Implementing a source
 
@@ -93,7 +92,7 @@ async def snapshot(self, resource: Resource, /) -> ResourceSnapshot:
 
 ## Implementing an operation
 
-An operation can be an asynchronous function with this signature:
+An async function or callable object can use this signature:
 
 ```python
 from refresh_engine import PlanAction, RefreshRequest, Resource, ResourceSnapshot
@@ -124,9 +123,15 @@ Raise an exception to report a failure. The resource's state is not advanced, so
 next refresh tries again. Configure [retries and timeouts](failure-handling.md) on
 the engine rather than inside the operation.
 
-For an operation implemented as a class, subclass
-[`RefreshOperation`](../api/contracts.md#refresh_engine.RefreshOperation) and implement its asynchronous
-`__call__` method.
+[`RefreshOperation`](../api/contracts.md#refresh_engine.RefreshOperation) is the
+base class for implementing an operation as an object, but an object with the
+same async `__call__` signature does not have to subclass it.
+
+Operations and [event handlers](observability.md#subscribing-handlers) follow the
+same rule for wrappers. Use `functools.partial` to bind arguments to a supported
+async callable. When writing a decorator, define the outer wrapper with `async def`
+or use `inspect.markcoroutinefunction` on a synchronous wrapper that always returns
+a coroutine. `functools.wraps` alone does not make a synchronous wrapper async.
 
 !!! warning "Make operations idempotent and cancellation-friendly"
     An operation can run more than once for the same change: after a retry, after a

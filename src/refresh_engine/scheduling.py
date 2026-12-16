@@ -11,7 +11,7 @@ from types import TracebackType
 from typing import Final, Self
 
 from refresh_engine._internal.redaction import log_failure
-from refresh_engine._internal.values import number
+from refresh_engine._internal.values import number, strict_bool
 from refresh_engine.errors import SchedulerError
 from refresh_engine.events import (
     AsyncEventPublisher,
@@ -57,13 +57,16 @@ class AsyncScheduler:
         callback: Zero-argument function returning an awaitable, typically
             `lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED))`.
         interval: Seconds between scheduled runs.
-        events: Publisher for scheduler events.
-        run_immediately: Run the callback as soon as the scheduler starts instead of
-            after the first interval.
+        events: Publisher for scheduler events. If `None`, create an
+            [`AsyncEventPublisher`][refresh_engine.AsyncEventPublisher].
+        run_immediately: Boolean flag to run the callback as soon as the scheduler
+            starts instead of after the first interval.
 
     Raises:
-        ConfigurationError: If `interval` is not a positive finite number.
-        TypeError: If `callback` is not callable.
+        ConfigurationError: If `interval` is not a positive finite number or
+            `run_immediately` is not a `bool`.
+        TypeError: If `callback` is not callable or a non-`None` `events` value is not
+            an `EventPublisher`.
 
     Example:
         ```python
@@ -90,8 +93,10 @@ class AsyncScheduler:
             raise TypeError("callback must be callable")
         self._callback = callback
         self._interval = number(interval, "interval", minimum=0, exclusive=True)
+        self._run_immediately = strict_bool(run_immediately, "run_immediately")
+        if events is not None and not isinstance(events, EventPublisher):
+            raise TypeError("events must be an EventPublisher")
         self._events = events if events is not None else AsyncEventPublisher()
-        self._run_immediately = run_immediately
         self._state = SchedulerState.STOPPED
         self._task: asyncio.Task[None] | None = None
         self._active: asyncio.Task[object] | None = None

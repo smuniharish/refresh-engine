@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Coroutine
 from dataclasses import FrozenInstanceError
+from functools import partial, wraps
+from inspect import markcoroutinefunction
 from typing import Any, cast
 
 import pytest
@@ -16,6 +19,7 @@ from refresh_engine import (
     RefreshEngine,
     RefreshEngineConfig,
     RefreshMode,
+    RefreshOperationLike,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -108,13 +112,30 @@ class DuckTypedComponents:
         return object()
 
 
+class SynchronousOperation:
+    def __call__(self, *args: object) -> None:
+        return None
+
+
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
         ({"source": DuckTypedComponents()}, "source must subclass ResourceSource"),
         (
-            {"operation": DuckTypedComponents()},
-            "operation must subclass RefreshOperation or be an async function",
+            {"operation": object()},
+            "operation must be an async callable",
+        ),
+        (
+            {"operation": SynchronousOperation()},
+            "operation must be an async callable",
+        ),
+        (
+            {"operation": lambda *_: None},
+            "operation must be an async callable",
+        ),
+        (
+            {"operation": DuckTypedComponents},
+            "operation must be an async callable",
         ),
         (
             {"fingerprint": DuckTypedComponents()},
@@ -139,15 +160,40 @@ def test_engine_rejects_components_that_violate_their_contract(
         RefreshEngine(RefreshEngineConfig(source=source, operation=operation, **values))
 
 
-def test_engine_accepts_a_plain_async_operation_function() -> None:
-    async def operation(*args: object) -> None:
-        return None
+@pytest.mark.parametrize(
+    "kind", ["function", "instance", "method", "wrapped", "partial-instance"]
+)
+async def test_engine_awaits_async_operations(kind: str) -> None:
+    calls: list[str] = []
 
-    engine = RefreshEngine(
-        RefreshEngineConfig(source=FakeSource({}), operation=operation)
+    async def operation(resource: Resource, *args: object) -> None:
+        calls.append(resource.resource_id)
+
+    class Destination:
+        async def __call__(self, resource: Resource, *args: object) -> None:
+            await operation(resource, *args)
+
+    @markcoroutinefunction
+    @wraps(operation)
+    def wrapped(resource: Resource, *args: object) -> Coroutine[Any, Any, None]:
+        return operation(resource, *args)
+
+    destination = Destination()
+    operations: dict[str, RefreshOperationLike] = {
+        "function": operation,
+        "instance": destination,
+        "method": destination.__call__,
+        "wrapped": wrapped,
+        "partial-instance": partial(destination),
+    }
+    config = RefreshEngineConfig(
+        source=FakeSource({"a": 1}), operation=operations[kind]
     )
+    async with RefreshEngine(config) as engine:
+        result = await engine.refresh(RefreshRequest())
 
-    assert engine.config.operation is operation
+    assert result.refreshed_count == 1
+    assert calls == ["a"]
 
 
 @pytest.mark.parametrize(

@@ -69,6 +69,17 @@ def _optional_ids(
     return id_set(value, name)
 
 
+def _result_tuple[T](
+    value: tuple[T, ...] | list[T], name: str, item_type: type[T]
+) -> tuple[T, ...]:
+    if not isinstance(value, list | tuple):
+        raise ConfigurationError(f"{name} must be a list or tuple")
+    items = tuple(value)
+    if not all(isinstance(item, item_type) for item in items):
+        raise ConfigurationError(f"{name} must contain only {item_type.__name__} items")
+    return items
+
+
 class RefreshMode(StrEnum):
     """Which resources a refresh selects for an operation."""
 
@@ -464,6 +475,9 @@ class RefreshResult:
     `TARGETED`, `discovered_count` equals the sum of the four change counts plus the
     number of resources whose snapshot or fingerprint failed.
 
+    The `errors`, `warnings`, and `executions` collections are stored as tuples.
+    Lists supplied at construction are copied.
+
     Attributes:
         refresh_id: Unique identifier shared with the refresh's lifecycle events.
         request: The request that ran; a coalesced request when several were merged.
@@ -485,6 +499,10 @@ class RefreshResult:
         errors: Failures, at most one per resource.
         warnings: Non-fatal diagnostics, such as suppressed deletion inference.
         executions: Outcome of each planned operation.
+
+    Raises:
+        ConfigurationError: If a collection is not a list or tuple, or contains an
+            item of the wrong type.
     """
 
     refresh_id: str
@@ -505,6 +523,20 @@ class RefreshResult:
     errors: tuple[RefreshIssue, ...] = ()
     warnings: tuple[str, ...] = ()
     executions: tuple[ResourceExecutionResult, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Validate and freeze the result's collections."""
+        object.__setattr__(
+            self, "errors", _result_tuple(self.errors, "errors", RefreshIssue)
+        )
+        object.__setattr__(
+            self, "warnings", _result_tuple(self.warnings, "warnings", str)
+        )
+        object.__setattr__(
+            self,
+            "executions",
+            _result_tuple(self.executions, "executions", ResourceExecutionResult),
+        )
 
     @property
     def failed_count(self) -> int:

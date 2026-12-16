@@ -29,7 +29,7 @@ def utc_now() -> datetime:
 
 
 def freeze_mapping(
-    value: Mapping[str, Any] | None, name: str = "metadata"
+    value: Mapping[str, Any], name: str = "metadata"
 ) -> Mapping[str, Any]:
     """Return an immutable, recursively frozen copy of `value`.
 
@@ -40,10 +40,12 @@ def freeze_mapping(
     Any other object, including container subclasses, is kept by reference.
 
     Raises:
-        ConfigurationError: If `value` contains a reference cycle or is nested
-            too deeply.
+        ConfigurationError: If `value` is not a mapping, contains a reference
+            cycle, or is nested too deeply.
     """
-    if not value:
+    if not isinstance(value, Mapping):
+        raise ConfigurationError(f"{name} must be a mapping")
+    if len(value) == 0:
         return EMPTY_MAPPING
     active: set[int] = set()
     done: dict[int, Any] = {}

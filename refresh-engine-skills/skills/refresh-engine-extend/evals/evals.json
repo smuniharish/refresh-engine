@@ -18,9 +18,9 @@
       "id": 2,
       "prompt": "We want an async custom event handler and a metrics adapter, while using a full tenacity policy and optional OpenTelemetry. Outline the supported extension choices.",
       "files": [],
-      "expected_output": "Uses an async event-handler function or EventHandler subclass, subclasses MetricsSink with async writes, configures RetryConfig(retrying=AsyncRetrying(...)), and identifies refresh-engine[otel] with refresh_engine.otel.OpenTelemetryEventHandler.",
+      "expected_output": "Uses an async event-handler function, bound method, callable instance with async __call__, or EventHandler subclass; subclasses MetricsSink with async writes; configures RetryConfig(retrying=AsyncRetrying(...)); and identifies refresh-engine[otel] with refresh_engine.otel.OpenTelemetryEventHandler.",
       "assertions": [
-        "Allows a plain async event-handler function or an EventHandler subclass",
+        "Allows async event-handler callables, including instances with async __call__, or an EventHandler subclass",
         "Identifies MetricsSink writes as async",
         "Uses the complete tenacity policy form",
         "Names the optional extra and OpenTelemetry handler accurately",

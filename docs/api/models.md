@@ -275,6 +275,9 @@ Counts describe the resources the refresh considered. In every mode except
 `TARGETED`, `discovered_count` equals the sum of the four change counts plus the
 number of resources whose snapshot or fingerprint failed.
 
+The `errors`, `warnings`, and `executions` collections are stored as tuples.
+Lists supplied at construction are copied.
+
 **Attributes**
 
 - `refresh_id` (`str`): Unique identifier shared with the refresh's lifecycle events.
@@ -297,6 +300,11 @@ number of resources whose snapshot or fingerprint failed.
 - `errors` (`tuple[RefreshIssue, ...]`): Failures, at most one per resource.
 - `warnings` (`tuple[str, ...]`): Non-fatal diagnostics, such as suppressed deletion inference.
 - `executions` (`tuple[ResourceExecutionResult, ...]`): Outcome of each planned operation.
+
+**Raises**
+
+- `ConfigurationError`: If a collection is not a list or tuple, or contains an
+    item of the wrong type.
 
 ### `failed_count` {#refresh_engine.RefreshResult.failed_count}
 

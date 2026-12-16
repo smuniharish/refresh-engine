@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from types import MappingProxyType, TracebackType
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from refresh_engine.errors import StateStoreError
 
@@ -69,8 +69,13 @@ type RefreshOperationCallable = Callable[
         "PlanAction",
         "RefreshRequest",
     ],
-    Awaitable[None],
+    Coroutine[Any, Any, None],
 ]
+"""An async function, bound method, or callable instance with an async `__call__`.
+
+Also accepts a `functools.partial` of any of these.
+"""
+
 type RefreshOperationLike = RefreshOperation | RefreshOperationCallable
 
 

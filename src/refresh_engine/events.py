@@ -10,13 +10,12 @@ refresh.
 from __future__ import annotations
 
 import asyncio
-import inspect
 import itertools
 import logging
 import threading
 from abc import ABC, abstractmethod
 from collections import deque
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 from contextvars import Context, copy_context
 from dataclasses import KW_ONLY, dataclass, field
 from datetime import datetime
@@ -24,6 +23,7 @@ from enum import StrEnum, auto
 from types import MethodType
 from typing import Any, Final
 
+from refresh_engine._internal.concurrency import require_async_callable
 from refresh_engine._internal.redaction import log_failure
 from refresh_engine._internal.values import (
     Lifecycle,
@@ -255,8 +255,11 @@ class EventHandler(ABC):
         """Handle one event."""
 
 
-type EventHandlerCallable = Callable[[RefreshEvent], Awaitable[object]]
-"""An asynchronous function accepted directly as an event handler."""
+type EventHandlerCallable = Callable[[RefreshEvent], Coroutine[Any, Any, object]]
+"""An async function, bound method, or callable instance with an async `__call__`.
+
+Also accepts a `functools.partial` of any of these.
+"""
 
 type EventHandlerLike = EventHandler | EventHandlerCallable
 
@@ -460,15 +463,9 @@ class AsyncEventPublisher(EventPublisher):
         of the same object.
 
         Raises:
-            TypeError: If `handler` is not callable.
+            TypeError: If `handler` is not an async callable.
         """
-        if not (
-            isinstance(handler, EventHandler)
-            or (callable(handler) and inspect.iscoroutinefunction(handler))
-        ):
-            raise TypeError(
-                "event handlers must subclass EventHandler or be async functions"
-            )
+        require_async_callable(handler, "event handler")
         with self._lock:
             if not any(_same_handler(item, handler) for item in self._handlers):
                 self._handlers = (*self._handlers, handler)

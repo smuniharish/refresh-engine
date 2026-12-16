@@ -36,8 +36,11 @@ Durations are in seconds.
 ## Subscribing handlers
 
 Pass an [`AsyncEventPublisher`](../api/events.md#refresh_engine.AsyncEventPublisher) to the engine and subscribe
-handlers to it. A handler must be an asynchronous function or an
-[`EventHandler`](../api/events.md#refresh_engine.EventHandler) subclass.
+handlers to it. A handler can be an async function, bound async method, or instance
+with an async `__call__`, including an
+[`EventHandler`](../api/events.md#refresh_engine.EventHandler) subclass. Decorated
+handlers and handlers wrapped with `functools.partial` follow the same
+[rules as operations](sources-and-operations.md#implementing-an-operation).
 
 ```python
 from refresh_engine import (

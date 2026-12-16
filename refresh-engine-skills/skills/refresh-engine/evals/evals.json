@@ -5,10 +5,10 @@
       "id": 1,
       "prompt": "We have an async inventory service and want to keep its search index current with refresh-engine. Show the integration route with the exact extension signatures.",
       "files": ["files/inventory/app.py"],
-      "expected_output": "A concise integration plan using the usage skill's application workflow, a ResourceSource subclass implementing discover() and snapshot(resource, /), an async operation, RefreshEngine(RefreshEngineConfig(...)), and engine.refresh(RefreshRequest(...)).",
+      "expected_output": "A concise integration plan using the usage skill's application workflow, a ResourceSource subclass implementing discover() and snapshot(resource, /), an async operation function, bound method, or callable instance with async __call__, RefreshEngine(RefreshEngineConfig(...)), and engine.refresh(RefreshRequest(...)).",
       "assertions": [
         "Routes to the refresh-engine usage skill rather than custom extension implementation",
-        "Identifies ResourceSource as an ABC and permits a plain async operation function",
+        "Identifies ResourceSource as an ABC and allows async operation callables, including instances with async __call__",
         "Uses the abstract signatures from the integration template and invents no unsupported runtime behavior"
       ]
     },

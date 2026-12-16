@@ -7,7 +7,8 @@ import json
 import math
 import pickle
 import re
-from collections import OrderedDict
+from collections import OrderedDict, UserDict
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 from typing import Any, cast
@@ -54,13 +55,33 @@ def test_utc_now_returns_the_current_aware_utc_time() -> None:
 
 @pytest.mark.parametrize(
     "value",
-    [None, {}, MappingProxyType({})],
-    ids=["none", "empty-dict", "empty-proxy"],
+    [{}, MappingProxyType({})],
+    ids=["empty-dict", "empty-proxy"],
 )
 def test_freeze_mapping_returns_the_shared_empty_mapping_for_empty_input(
-    value: dict[str, Any] | None,
+    value: Mapping[str, Any],
 ) -> None:
     assert freeze_mapping(value) is EMPTY_MAPPING
+
+
+@pytest.mark.parametrize("value", [[], (), None, 0, 42, [("key", "value")]])
+def test_freeze_mapping_rejects_non_mappings(value: object) -> None:
+    with pytest.raises(
+        ConfigurationError, match=exactly("attributes must be a mapping")
+    ):
+        freeze_mapping(cast(Any, value), "attributes")
+
+
+def test_freeze_mapping_copies_custom_mappings_even_if_falsy() -> None:
+    class FalsyMapping(UserDict[str, dict[str, bool]]):
+        def __bool__(self) -> bool:
+            return False
+
+    source = FalsyMapping({"nested": {"enabled": True}})
+    frozen = freeze_mapping(source)
+    source["nested"]["enabled"] = False
+
+    assert frozen == {"nested": {"enabled": True}}
 
 
 def test_freeze_mapping_returns_an_independent_read_only_copy() -> None:

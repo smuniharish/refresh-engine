@@ -44,8 +44,9 @@ Read the observable state of one discovered resource.
 
 ## Operations
 
-An operation can be an asynchronous function or a subclass of
-[`RefreshOperation`](#refresh_engine.RefreshOperation). The callable aliases
+An operation can be an async function, bound async method, an instance with an
+async `__call__`, or a subclass of [`RefreshOperation`](#refresh_engine.RefreshOperation).
+The callable aliases
 [`RefreshOperationCallable`](#refresh_engine.RefreshOperationCallable) and
 [`RefreshOperationLike`](#refresh_engine.RefreshOperationLike) describe these forms.
 
@@ -72,9 +73,13 @@ Base class for refresh operations.
 ```python
 type RefreshOperationCallable = Callable[
     ["Resource", "ResourceSnapshot | None", "PlanAction", "RefreshRequest"],
-    Awaitable[None],
+    Coroutine[Any, Any, None],
 ]
 ```
+
+An async function, bound method, or callable instance with an async `__call__`.
+
+Also accepts a `functools.partial` of any of these.
 
 <!-- /api -->
 

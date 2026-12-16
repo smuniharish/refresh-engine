@@ -180,6 +180,20 @@ def test_scheduler_rejects_invalid_intervals(interval: object, message: str) -> 
         AsyncScheduler(Calls(), interval=cast(Any, interval))
 
 
+@pytest.mark.parametrize("value", [None, 0, 1, "", "false"])
+def test_scheduler_requires_an_actual_bool_for_run_immediately(value: object) -> None:
+    with pytest.raises(ConfigurationError, match=r"^run_immediately must be a bool"):
+        AsyncScheduler(Calls(), interval=1, run_immediately=cast(Any, value))
+
+
+@pytest.mark.parametrize("publisher", [0, object()])
+def test_scheduler_rejects_invalid_publishers_at_construction(
+    publisher: object,
+) -> None:
+    with pytest.raises(TypeError, match=exactly("events must be an EventPublisher")):
+        AsyncScheduler(Calls(), interval=1, events=cast(Any, publisher))
+
+
 def test_new_scheduler_is_stopped() -> None:
     scheduler = AsyncScheduler(Calls(), interval=2.5)
 
@@ -272,16 +286,26 @@ async def test_run_immediately_runs_the_callback_when_started(
     await calls.wait_until(1)
 
 
-async def test_first_run_waits_for_one_interval_by_default(
-    make_scheduler: SchedulerFactory,
-) -> None:
+async def test_first_run_waits_for_one_interval_by_default() -> None:
     calls = Calls()
-    scheduler = make_scheduler(calls, LONG_INTERVAL)
+    async with AsyncScheduler(calls, LONG_INTERVAL):
+        await let_other_tasks_run()
+        assert calls.count == 0
 
-    await scheduler.start()
-    await let_other_tasks_run()
 
-    assert calls.count == 0
+async def test_scheduler_accepts_explicit_false_and_custom_publisher() -> None:
+    calls = Calls()
+    publisher = ListPublisher(subscribed=True)
+    async with AsyncScheduler(
+        calls, LONG_INTERVAL, events=publisher, run_immediately=False
+    ):
+        await let_other_tasks_run()
+        assert calls.count == 0
+
+    assert [event.kind for event in publisher.events] == [
+        EventKind.SCHEDULER_STARTED,
+        EventKind.SCHEDULER_STOPPED,
+    ]
 
 
 async def test_first_run_starts_one_interval_after_start(

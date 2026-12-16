@@ -668,6 +668,54 @@ def test_refresh_result_failed_count_equals_the_number_of_errors(count: int) -> 
     assert make_result(errors).failed_count == count
 
 
+@pytest.mark.parametrize("collection", [list, tuple])
+@pytest.mark.parametrize("populated", [False, True])
+def test_refresh_result_owns_immutable_collections(
+    collection: type[list] | type[tuple], populated: bool
+) -> None:
+    issue = RefreshIssue(phase=RefreshPhase.EXECUTION, message="failed")
+    execution = ResourceExecutionResult(
+        resource_id="a",
+        action=PlanAction.REFRESH,
+        succeeded=False,
+        attempts=1,
+        duration=0.1,
+        error=issue,
+    )
+    expected = ((issue,), ("incomplete",), (execution,)) if populated else ((), (), ())
+    errors, warnings, executions = (collection(items) for items in expected)
+    result = dataclasses.replace(
+        make_result(),
+        errors=cast(Any, errors),
+        warnings=cast(Any, warnings),
+        executions=cast(Any, executions),
+    )
+
+    for items, added in zip(
+        (errors, warnings, executions), (issue, "added later", execution), strict=True
+    ):
+        if isinstance(items, list):
+            items.append(added)
+
+    assert (result.errors, result.warnings, result.executions) == expected
+
+
+@pytest.mark.parametrize("field", ["errors", "warnings", "executions"])
+@pytest.mark.parametrize("invalid", [None, "", {}, 1, [None], (False,)])
+def test_refresh_result_rejects_invalid_collections_or_items(
+    field: str, invalid: object
+) -> None:
+    with pytest.raises(ConfigurationError, match=rf"^{field} must "):
+        dataclasses.replace(make_result(), **{field: cast(Any, invalid)})
+
+
+@pytest.mark.parametrize("field", ["errors", "warnings", "executions"])
+def test_refresh_result_collections_cannot_be_reassigned(field: str) -> None:
+    result = make_result()
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        setattr(result, field, ())
+
+
 # RetryConfig
 
 

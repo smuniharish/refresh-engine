@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from inspect import iscoroutinefunction
 from types import TracebackType
 from typing import Self
 
+from refresh_engine._internal.concurrency import require_async_callable
 from refresh_engine._internal.coordinator import RefreshCoordinator
 from refresh_engine._internal.pipeline import RefreshPipeline
 from refresh_engine._internal.reentrancy import awaited_by
 from refresh_engine.contracts import (
     FingerprintStrategy,
-    RefreshOperation,
     RefreshOperationLike,
     ResourceSource,
     StateStore,
@@ -36,7 +35,8 @@ class RefreshEngineConfig:
 
     Attributes:
         source: Discovers resources and reads their snapshots.
-        operation: Applies the refresh or delete side effect of one resource.
+        operation: Async callable that applies the refresh or delete side effect of
+            one resource.
         fingerprint: Detects content changes; defaults to
             [`CompositeHash`][refresh_engine.CompositeHash].
         store: Persists resource state; defaults to a new
@@ -66,14 +66,7 @@ class RefreshEngineConfig:
         """Check that every value implements its contract."""
         if not isinstance(self.source, ResourceSource):
             raise TypeError("source must subclass ResourceSource")
-        operation = self.operation
-        if not (
-            isinstance(operation, RefreshOperation)
-            or (callable(operation) and iscoroutinefunction(operation))
-        ):
-            raise TypeError(
-                "operation must subclass RefreshOperation or be an async function"
-            )
+        require_async_callable(self.operation, "operation")
         if not isinstance(self.fingerprint, FingerprintStrategy):
             raise TypeError("fingerprint must subclass FingerprintStrategy")
         if not isinstance(self.store, StateStore):

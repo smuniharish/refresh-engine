@@ -136,7 +136,7 @@ class CustomHandler(EventHandler):
 
 
 class CustomOperation(RefreshOperation):
-    """Object form of an operation; a plain async function also works."""
+    """Operation object; async functions and async __call__ instances also work."""
 
     async def __call__(
         self,

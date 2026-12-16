@@ -151,7 +151,8 @@ store or publisher unless they are given the same one.
 **Attributes**
 
 - `source` (`ResourceSource`): Discovers resources and reads their snapshots.
-- `operation` (`RefreshOperationLike`): Applies the refresh or delete side effect of one resource.
+- `operation` (`RefreshOperationLike`): Async callable that applies the refresh or delete side effect of
+    one resource.
 - `fingerprint` (`FingerprintStrategy`): Detects content changes; defaults to
     [`CompositeHash`](fingerprints.md#refresh_engine.CompositeHash).
 - `store` (`StateStore`): Persists resource state; defaults to a new

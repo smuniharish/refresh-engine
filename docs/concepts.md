@@ -28,7 +28,8 @@ A **source** implements [`ResourceSource`](api/contracts.md#refresh_engine.Resou
 
 ## Operations
 
-An **operation** is an asynchronous function or a subclass of
+An **operation** is an async function, bound async method, instance with an async
+`__call__`, or a subclass of
 [`RefreshOperation`](api/contracts.md#refresh_engine.RefreshOperation). The engine calls it once per
 planned resource with a
 [`PlanAction`](api/models.md#refresh_engine.PlanAction):

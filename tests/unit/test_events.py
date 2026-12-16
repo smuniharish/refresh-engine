@@ -8,6 +8,7 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial, wraps
 from typing import Any, cast
 
 import pytest
@@ -163,19 +164,92 @@ def test_publisher_tracks_whether_it_has_subscribers() -> None:
     assert observed == [False, True, False]
 
 
-@pytest.mark.parametrize("handler", [None, "handler", 1, lambda _: None])
-def test_subscribe_rejects_handlers_that_are_not_abc_or_async_functions(
+class SynchronousHandler:
+    def __call__(self, event: RefreshEvent) -> None:
+        return None
+
+
+class SynchronousPartial(partial[object]):
+    def __call__(self, event: RefreshEvent) -> None:
+        return None
+
+
+async def _async_handler(event: RefreshEvent) -> None:
+    return None
+
+
+@wraps(_async_handler)
+def _synchronous_wrapper(event: RefreshEvent) -> None:
+    return None
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        None,
+        "handler",
+        lambda _: None,
+        SynchronousHandler(),
+        _synchronous_wrapper,
+        SynchronousPartial(_async_handler),
+    ],
+)
+def test_subscribe_rejects_handlers_that_are_not_async_callables(
     handler: object,
 ) -> None:
     publisher = AsyncEventPublisher()
 
     with pytest.raises(
         TypeError,
-        match=(r"^event handlers must subclass EventHandler or be async functions$"),
+        match=r"^event handler must be an async callable",
     ):
         publisher.subscribe(cast(Any, handler))
 
     assert publisher.has_subscribers is False
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "function",
+        "instance",
+        "method",
+        "wrapped",
+        "partial-function",
+        "partial-instance",
+    ],
+)
+async def test_publisher_awaits_async_handlers(kind: str) -> None:
+    delivered: list[RefreshEvent] = []
+
+    async def handle(received: RefreshEvent) -> bool:
+        delivered.append(received)
+        return True
+
+    class Handler:
+        async def __call__(self, received: RefreshEvent) -> bool:
+            return await handle(received)
+
+    @wraps(handle)
+    async def wrapped(received: RefreshEvent) -> bool:
+        return await handle(received)
+
+    instance = Handler()
+    handlers: dict[str, EventHandlerLike] = {
+        "function": handle,
+        "instance": instance,
+        "method": instance.__call__,
+        "wrapped": wrapped,
+        "partial-function": partial(handle),
+        "partial-instance": partial(instance),
+    }
+    publisher = AsyncEventPublisher()
+    published = event()
+    publisher.subscribe(handlers[kind])
+    publisher.publish(published)
+    await drain(publisher)
+
+    assert delivered == [published]
 
 
 async def test_subscribing_the_same_handler_twice_delivers_each_event_once() -> None:

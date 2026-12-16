@@ -34,14 +34,17 @@ on exit, cancelling an active run if the block raised.
 - `callback` (`Callable[[], Awaitable[object]]`): Zero-argument function returning an awaitable, typically
     `lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED))`.
 - `interval` (`float`): Seconds between scheduled runs.
-- `events` (`EventPublisher | None`, default `None`): Publisher for scheduler events.
-- `run_immediately` (`bool`, default `False`): Run the callback as soon as the scheduler starts instead of
-    after the first interval.
+- `events` (`EventPublisher | None`, default `None`): Publisher for scheduler events. If `None`, create an
+    [`AsyncEventPublisher`](events.md#refresh_engine.AsyncEventPublisher).
+- `run_immediately` (`bool`, default `False`): Boolean flag to run the callback as soon as the scheduler
+    starts instead of after the first interval.
 
 **Raises**
 
-- `ConfigurationError`: If `interval` is not a positive finite number.
-- `TypeError`: If `callback` is not callable.
+- `ConfigurationError`: If `interval` is not a positive finite number or
+    `run_immediately` is not a `bool`.
+- `TypeError`: If `callback` is not callable or a non-`None` `events` value is not
+    an `EventPublisher`.
 
 !!! example "Example"
 

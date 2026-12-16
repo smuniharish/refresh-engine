@@ -35,8 +35,9 @@ refresh with `engine.refresh(RefreshRequest(...))`.
 1. Install `refresh-engine` and identify the resources whose derived state must
    be refreshed.
 2. Implement the required extension objects using the ABCs in the installed
-   public API. A plain async operation function is accepted; other extension
-   objects subclass their corresponding ABC.
+   public API. An operation may be an async function, bound async method, or
+   instance with an async `__call__`; other extension objects subclass their
+   corresponding ABC.
 3. Put every dependency in one `RefreshEngineConfig(source=..., operation=...)`
    and create the engine with `RefreshEngine(config)`.
 4. From async application code, await `engine.refresh(RefreshRequest(...))`
