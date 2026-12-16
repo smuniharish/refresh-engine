@@ -1,5 +1,5 @@
 [build-system]
-requires = ["uv_build>=0.13.10,<0.14"]
+requires = ["uv_build>=0.13.16,<0.14"]
 build-backend = "uv_build"
 
 [project]
@@ -43,7 +43,7 @@ dependencies = [
 
 [project.optional-dependencies]
 otel = [
-  "opentelemetry-api>=1.45.2,<2",
+  "opentelemetry-api>=1.46.1,<2",
 ]
 
 [project.urls]
@@ -56,22 +56,22 @@ Changelog = "https://refresh-engine.readthedocs.io/en/latest/changelog/"
 [dependency-groups]
 test = [
   "coverage[toml]>=7.18.0",
-  "hypothesis>=6.170.26",
+  "hypothesis>=6.176.1",
   "pytest>=9.2.0",
   "pytest-asyncio>=1.5.0",
   "pytest-cov>=7.1.0",
   "pytest-timeout>=2.4.0",
   "skills-ref>=0.1.1,<1",
 ]
-lint = ["ruff>=0.17.6"]
-types = ["pyrefly>=1.5.0"]
+lint = ["ruff>=0.17.7"]
+types = ["pyrefly>=1.5.3"]
 docs = [
   { include-group = "lint" },
   "griffelib>=2.4.1,<3",
-  "zensical>=0.1.4,<0.2",
+  "zensical>=0.1.6,<0.2",
 ]
 examples = [
-  "psycopg[binary,pool]>=3.3.9,<4",
+  "psycopg[binary,pool]>=3.3.10,<4",
 ]
 package = ["twine>=7.0.0"]
 audit = ["pip-audit>=2.10.1"]

@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/refresh-engine)](https://pypi.org/project/refresh-engine/)
 [![Python](https://img.shields.io/pypi/pyversions/refresh-engine)](https://pypi.org/project/refresh-engine/)
-[![CI](https://github.com/smuniharish/refresh-engine/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/smuniharish/refresh-engine/actions/workflows/ci.yml)
+[![CI](https://github.com/smuniharish/refresh-engine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/smuniharish/refresh-engine/actions/workflows/ci.yml)
 [![Documentation](https://readthedocs.org/projects/refresh-engine/badge/?version=latest)](https://refresh-engine.readthedocs.io/en/latest/)
 [![License](https://img.shields.io/pypi/l/refresh-engine)](https://github.com/smuniharish/refresh-engine/blob/HEAD/LICENSE)
 
@@ -197,7 +197,7 @@ refresh-engine [Agent Skill](https://refresh-engine.readthedocs.io/en/latest/age
 to integrate the library correctly:
 
 ```bash
-npx skills add https://github.com/smuniharish/refresh-engine/tree/master/refresh-engine-skills/skills/refresh-engine
+npx skills add https://github.com/smuniharish/refresh-engine/tree/main/refresh-engine-skills/skills/refresh-engine
 ```
 
 ## Contributing

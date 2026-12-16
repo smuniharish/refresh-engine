@@ -21,8 +21,10 @@
 - The agent skills' integration, extension, and store-contract templates
   implement the exact abstract signatures, and the skills describe the current
   API without version caveats.
-- Development tooling: coverage 7.18.0, Hypothesis 6.170.26, Zensical 0.1.4,
-  griffelib 2.4.1, uv_build 0.13.10, and Mermaid CLI 12.2.0.
+- Dependency baselines and `uv.lock` are updated across runtime dependencies,
+  optional extras, and every development group. This includes OpenTelemetry API
+  1.46.1, Hypothesis 6.176.1, pyrefly 1.5.3, Ruff 0.17.7, psycopg 3.3.10,
+  Zensical 0.1.6, and uv_build 0.13.16. GitHub Actions use setup-uv 10.4.2.
 - `AsyncEventPublisher` always delivers the event that closes a refresh or
   resource lifecycle whose start it delivered, even when the queue and its
   boundary reserve are full. Open lifecycles are tracked within `capacity`; when

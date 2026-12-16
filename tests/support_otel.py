@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from collections import Counter as Tally
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Never
 
 from opentelemetry import metrics, trace
 from opentelemetry.context import Context
@@ -195,6 +195,9 @@ class RecordingTracer(trace.Tracer):
         start_time: int | None = None,
         record_exception: bool = True,
         set_status_on_exception: bool = True,
+        *,
+        _type: str | None = None,
+        **_kwargs: Never,
     ) -> RecordingSpan:
         parent = get_current_span(context).get_span_context()
         span = RecordingSpan(
@@ -223,6 +226,9 @@ class RecordingTracer(trace.Tracer):
         record_exception: bool = True,
         set_status_on_exception: bool = True,
         end_on_exit: bool = True,
+        *,
+        _type: str | None = None,
+        **_kwargs: Never,
     ) -> Iterator[trace.Span]:
         span = self.start_span(name, context, kind, attributes, links, start_time)
         with use_span(
@@ -308,7 +314,13 @@ class RecordingMeter(metrics.Meter):
         return [item.value for item in self.measurements if item.name == name]
 
     def create_counter(
-        self, name: str, unit: str = "", description: str = ""
+        self,
+        name: str,
+        unit: str = "",
+        description: str = "",
+        *,
+        _attributes_advisory: Sequence[str] | None = None,
+        **_kwargs: Never,
     ) -> RecordingCounter:
         self._create("counter", name, unit)
         return RecordingCounter(name, unit, description, meter=self)
@@ -320,12 +332,20 @@ class RecordingMeter(metrics.Meter):
         description: str = "",
         *,
         explicit_bucket_boundaries_advisory: Sequence[float] | None = None,
+        _attributes_advisory: Sequence[str] | None = None,
+        **_kwargs: Never,
     ) -> RecordingHistogram:
         self._create("histogram", name, unit)
         return RecordingHistogram(name, unit, description, meter=self)
 
     def create_up_down_counter(
-        self, name: str, unit: str = "", description: str = ""
+        self,
+        name: str,
+        unit: str = "",
+        description: str = "",
+        *,
+        _attributes_advisory: Sequence[str] | None = None,
+        **_kwargs: Never,
     ) -> metrics.UpDownCounter:
         self._create("up_down_counter", name, unit)
         return metrics.NoOpUpDownCounter(name, unit, description)
@@ -336,6 +356,9 @@ class RecordingMeter(metrics.Meter):
         callbacks: Sequence[metrics.CallbackT] | None = None,
         unit: str = "",
         description: str = "",
+        *,
+        _attributes_advisory: Sequence[str] | None = None,
+        **_kwargs: Never,
     ) -> metrics.ObservableCounter:
         self._create("observable_counter", name, unit)
         return metrics.NoOpObservableCounter(name, callbacks, unit, description)
@@ -346,6 +369,9 @@ class RecordingMeter(metrics.Meter):
         callbacks: Sequence[metrics.CallbackT] | None = None,
         unit: str = "",
         description: str = "",
+        *,
+        _attributes_advisory: Sequence[str] | None = None,
+        **_kwargs: Never,
     ) -> metrics.ObservableGauge:
         self._create("observable_gauge", name, unit)
         return metrics.NoOpObservableGauge(name, callbacks, unit, description)
@@ -356,6 +382,9 @@ class RecordingMeter(metrics.Meter):
         callbacks: Sequence[metrics.CallbackT] | None = None,
         unit: str = "",
         description: str = "",
+        *,
+        _attributes_advisory: Sequence[str] | None = None,
+        **_kwargs: Never,
     ) -> metrics.ObservableUpDownCounter:
         self._create("observable_up_down_counter", name, unit)
         return metrics.NoOpObservableUpDownCounter(name, callbacks, unit, description)

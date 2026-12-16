@@ -8,7 +8,7 @@ troubleshooting. Agents load the skill only when a task calls for it.
 
 The skill follows the [Agent Skills specification](https://agentskills.io/specification)
 and is published in the repository at
-[`refresh-engine-skills/skills/refresh-engine`](https://github.com/smuniharish/refresh-engine/tree/master/refresh-engine-skills/skills/refresh-engine).
+[`refresh-engine-skills/skills/refresh-engine`](https://github.com/smuniharish/refresh-engine/tree/main/refresh-engine-skills/skills/refresh-engine).
 
 ## Dependency-provided skills
 
@@ -33,7 +33,7 @@ The [skills CLI](https://www.skills.sh/docs/cli) installs the skill for the agen
 detects in your project:
 
 ```bash
-npx skills add https://github.com/smuniharish/refresh-engine/tree/master/refresh-engine-skills/skills/refresh-engine
+npx skills add https://github.com/smuniharish/refresh-engine/tree/main/refresh-engine-skills/skills/refresh-engine
 ```
 
 Add `-g` to install it for your user instead of the current project, and
