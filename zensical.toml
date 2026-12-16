@@ -49,6 +49,7 @@ nav = [
     { "Lifecycle" = "architecture/lifecycle.md" },
   ] },
   { "Agent Skills" = "agent-skills.md" },
+  { "Migrating to 3.0" = "migration.md" },
   { "Changelog" = "changelog.md" },
 ]
 

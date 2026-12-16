@@ -13,19 +13,22 @@ from typing import Any, cast
 import pytest
 
 from refresh_engine import (
+    ConfigurationError,
     DiscoveryResult,
     FingerprintStrategy,
     IDSelector,
+    InMemoryStateStore,
+    MetricMeasurement,
     MetricsSink,
-    PlanAction,
     RefreshOperation,
-    RefreshRequest,
+    RefreshOperationContext,
     Resource,
     ResourceFingerprint,
     ResourceSelector,
     ResourceSnapshot,
     ResourceSource,
     ResourceState,
+    StateChanges,
     StateStore,
     StateStoreError,
     StateTransaction,
@@ -82,14 +85,7 @@ class SourceImpl(ResourceSource):
 
 
 class OperationImpl(RefreshOperation):
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
         return None
 
 
@@ -106,13 +102,8 @@ class RecordingTransaction(StateTransaction):
         self.error = error
         self.applied: list[tuple[Mapping[str, ResourceState], AbstractSet[str]]] = []
 
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: AbstractSet[str],
-        /,
-    ) -> None:
-        self.applied.append((puts, deletes))
+    async def apply_changes(self, changes: StateChanges, /) -> None:
+        self.applied.append((changes.puts, changes.deletes))
         if self.error is not None:
             raise self.error
 
@@ -131,22 +122,10 @@ class SelectorImpl(ResourceSelector):
 
 
 class SinkImpl(MetricsSink):
-    async def increment(
-        self,
-        name: str,
-        value: int = 1,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def increment(self, measurement: MetricMeasurement[int], /) -> None:
         return None
 
-    async def observe(
-        self,
-        name: str,
-        value: float,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def observe(self, measurement: MetricMeasurement[float], /) -> None:
         return None
 
 
@@ -217,6 +196,40 @@ def test_subclass_missing_an_abstract_method_cannot_be_instantiated() -> None:
 
 
 # StateTransaction
+
+
+@pytest.mark.parametrize(
+    ("puts", "deletes", "message"),
+    [
+        ([], set(), "puts must be a mapping"),
+        ({"alpha": object()}, set(), "ResourceState"),
+        ({"other": state("alpha")}, set(), "does not match"),
+        ({}, [], "deletes must be a set"),
+        ({}, {1}, "non-empty strings"),
+        ({"alpha": state("alpha")}, {"alpha"}, "must not contain the same ID"),
+    ],
+)
+def test_state_changes_reject_invalid_batches(
+    puts: object, deletes: object, message: str
+) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        StateChanges(puts=cast(Any, puts), deletes=cast(Any, deletes))
+
+
+async def test_state_changes_copy_the_batch_before_it_is_applied() -> None:
+    alpha = state("alpha")
+    puts = {"alpha": alpha}
+    deletes = {"gamma"}
+    changes = StateChanges(puts=puts, deletes=deletes)
+    puts.clear()
+    deletes.clear()
+    store = InMemoryStateStore({"gamma": state("gamma")})
+    transaction = await store.transaction()
+    with pytest.raises(TypeError, match="changes must be StateChanges"):
+        await transaction.apply_changes(cast(Any, {}))
+    assert set(await store.load_all()) == {"gamma"}
+    await transaction.apply_changes(changes)
+    assert await store.load_all() == {"alpha": alpha}
 
 
 def test_new_transaction_is_open() -> None:

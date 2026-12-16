@@ -11,6 +11,7 @@ from refresh_engine import (
     RefreshEngine,
     RefreshEngineConfig,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -53,14 +54,10 @@ class Index(RefreshOperation):
     def __init__(self) -> None:
         self.sizes: dict[str, int] = {}
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
+        snapshot = operation_context.snapshot
+        action = operation_context.action
         if action is PlanAction.DELETE:
             self.sizes.pop(resource.resource_id, None)
         elif snapshot is not None:

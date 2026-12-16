@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import re
+from collections.abc import AsyncIterator, Callable, Generator
+from functools import partial, wraps
+from inspect import CORO_CLOSED, GEN_CLOSED, getcoroutinestate, getgeneratorstate
+from types import GeneratorType, coroutine
 from typing import Any, cast
 
 import pytest
@@ -251,6 +256,80 @@ def test_predicate_selector_uses_the_truthiness_of_the_result(
 def test_predicate_selector_requires_a_callable(predicate: object) -> None:
     with pytest.raises(TypeError, match=exactly("predicate must be callable")):
         PredicateSelector(cast(Any, predicate))
+
+
+async def _async_predicate(resource: Resource) -> bool:
+    return bool(resource.resource_id)
+
+
+class AsyncPredicate:
+    async def __call__(self, resource: Resource) -> bool:
+        return await _async_predicate(resource)
+
+
+@wraps(_async_predicate)
+async def _decorated_predicate(resource: Resource) -> bool:
+    return await _async_predicate(resource)
+
+
+@pytest.mark.parametrize(
+    "predicate",
+    [
+        _async_predicate,
+        AsyncPredicate(),
+        AsyncPredicate().__call__,
+        partial(AsyncPredicate()),
+        _decorated_predicate,
+    ],
+)
+def test_predicate_selector_rejects_async_callables_at_construction(
+    predicate: Callable[[Resource], object],
+) -> None:
+    with pytest.raises(TypeError, match="must be synchronous"):
+        PredicateSelector(predicate)
+
+
+def test_predicate_selector_closes_a_coroutine_returned_by_a_sync_wrapper() -> None:
+    result = _async_predicate(Resource("a"))
+
+    @wraps(_async_predicate)
+    def wrapper(resource: Resource) -> object:
+        return result
+
+    try:
+        with pytest.raises(TypeError, match="must not return an awaitable"):
+            PredicateSelector(wrapper).matches(Resource("a"))
+        assert getcoroutinestate(result) == CORO_CLOSED
+    finally:
+        result.close()
+
+
+async def test_predicate_selector_does_not_consume_a_foreign_awaitable() -> None:
+    future = asyncio.get_running_loop().create_future()
+    with pytest.raises(TypeError, match="must not return an awaitable"):
+        PredicateSelector(lambda _: future).matches(Resource("a"))
+    assert not future.done()
+    future.cancel()
+
+
+def test_predicate_selector_closes_generator_coroutines() -> None:
+    @coroutine
+    def pending() -> Generator[None, None, None]:
+        yield
+
+    result = pending()
+    with pytest.raises(TypeError, match="must not return an awaitable"):
+        PredicateSelector(lambda _: result).matches(Resource("a"))
+    assert isinstance(result, GeneratorType)
+    assert getgeneratorstate(result) == GEN_CLOSED
+
+
+def test_predicate_selector_rejects_async_generators() -> None:
+    async def predicate(_: Resource) -> AsyncIterator[bool]:
+        yield True
+
+    with pytest.raises(TypeError, match="asynchronous generator"):
+        PredicateSelector(predicate).matches(Resource("a"))
 
 
 def test_predicate_selectors_compare_by_predicate() -> None:

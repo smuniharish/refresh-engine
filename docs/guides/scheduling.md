@@ -6,12 +6,21 @@
 interval on the running event loop, without blocking it:
 
 ```python
-from refresh_engine import AsyncScheduler, RefreshRequest, TriggerSource
+from refresh_engine import (
+    AsyncScheduler,
+    RefreshRequest,
+    SchedulerConfig,
+    TriggerSource,
+)
 
 scheduler = AsyncScheduler(
-    lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED)),
-    interval=300,
-    run_immediately=True,
+    SchedulerConfig(
+        callback=lambda: engine.refresh(
+            RefreshRequest(trigger=TriggerSource.SCHEDULED)
+        ),
+        interval=300,
+        run_immediately=True,
+    )
 )
 
 async with engine, scheduler:
@@ -24,17 +33,18 @@ async with engine, scheduler:
 - `pause()` skips scheduled runs until `resume()`; a run that is already active
   finishes.
 - `stop()` waits until the scheduler has stopped, including an active run, and
-  `stop(cancel=True)` cancels the active run. Stopping is idempotent and safe to
-  call concurrently. Called from the scheduled callback itself, `stop()` returns
-  without waiting. From code that a scheduled run may wait for, such as an operation
-  of the engine that the scheduler refreshes, call `stop(wait=False)`; the scheduler
-  then stops as soon as the active run ends.
+  `stop(ShutdownOptions(cancel=True))` cancels the active run. Stopping is
+  idempotent and safe to call concurrently. Called from the scheduled callback
+  itself, `stop()` returns without waiting. From code that a scheduled run may
+  wait for, such as an operation of the engine that the scheduler refreshes,
+  call `stop(ShutdownOptions(wait=False))`; the scheduler then stops as soon as
+  the active run ends.
 - When the callback raises, the exception is logged to the `refresh_engine` logger
   and published as a `SCHEDULER_RUN_FAILED` event, and the schedule continues.
 - Used with `async with`, the scheduler starts on entry and stops on exit,
   cancelling the active run if the block raised.
 - The scheduler keeps time only while the event loop is free. Code that blocks the
-  loop delays every scheduled run, and `stop(cancel=True)` takes effect only when
+  loop delays every scheduled run, and cancellation takes effect only when
   the active run reaches an `await`; see
   [Asynchronous work and timeouts](failure-handling.md#asynchronous-work-and-timeouts).
 
@@ -92,8 +102,8 @@ engine = RefreshEngine(
   caller is waiting for it, and raises `asyncio.CancelledError` in that task as
   usual. Nothing is committed for a cancelled refresh.
 - `close()` stops accepting requests, waits for running and queued refreshes, and
-  delivers pending events. `close(cancel=True)` cancels them instead; their callers
-  receive results with status `CANCELLED`. `close(wait=False)` returns as soon as
+  delivers pending events. `close(ShutdownOptions(cancel=True))` cancels them instead; their callers
+  receive results with status `CANCELLED`. `close(ShutdownOptions(wait=False))` returns as soon as
   the engine stops accepting requests.
 - Refreshes requested after `close()` raise
   [`EngineClosedError`](../api/errors.md#refresh_engine.EngineClosedError).
@@ -117,7 +127,7 @@ for must therefore never wait for the refresh:
 - `close()` awaited directly by these components returns without waiting.
 - The engine cannot detect waits routed through another task, for example with
   `asyncio.gather` or by awaiting a task that calls the engine. Such waits never
-  finish. Use `close(wait=False)` and the scheduler's `stop(wait=False)` from any
+  finish. Pass `ShutdownOptions(wait=False)` to `close()` or `stop()` from any
   code that a refresh may wait for.
 
 Event handlers run outside refreshes, so they may await `refresh()` and `close()`

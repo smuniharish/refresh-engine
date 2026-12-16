@@ -9,7 +9,6 @@ connecting for every call.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
 from types import MappingProxyType
 
 import psycopg
@@ -19,6 +18,7 @@ from psycopg_pool import AsyncConnectionPool
 from refresh_engine import (
     ResourceFingerprint,
     ResourceState,
+    StateChanges,
     StateStore,
     StateStoreError,
     StateTransaction,
@@ -92,12 +92,7 @@ class PostgresTransaction(StateTransaction):
         super().__init__()
         self.store = store
 
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: AbstractSet[str],
-        /,
-    ) -> None:
+    async def apply_changes(self, changes: StateChanges, /) -> None:
         rows = [
             (
                 state.resource_id,
@@ -109,7 +104,7 @@ class PostgresTransaction(StateTransaction):
                 Jsonb(sorted(state.dependencies)),
                 state.refreshed_at,
             )
-            for state in puts.values()
+            for state in changes.puts.values()
         ]
         try:
             async with (
@@ -119,7 +114,7 @@ class PostgresTransaction(StateTransaction):
             ):
                 await cursor.executemany(
                     "DELETE FROM refresh_engine_state WHERE resource_id = %s",
-                    [(resource_id,) for resource_id in sorted(deletes)],
+                    [(resource_id,) for resource_id in sorted(changes.deletes)],
                 )
                 await cursor.executemany(UPSERT, rows)
         except psycopg.Error as error:

@@ -11,21 +11,27 @@ from typing import Any
 from refresh_engine._internal.reentrancy import claim
 
 
-def require_async_callable(value: object, name: str) -> None:
-    """Require an async function, an async callable instance, or a partial of one."""
+def is_async_callable(value: object) -> bool:
+    """Recognize async functions, callable instances, and partials of either."""
     while isinstance(value, partial) and type(value).__call__ is partial.__call__:
         value = value.func
     # Inspect an overriding partial.__call__, not the wrapped function.
-    if (
+    return (
         callable(value)
         and not isinstance(value, type)
         and (
             iscoroutinefunction(type(value).__call__)
             or (not isinstance(value, partial) and iscoroutinefunction(value))
         )
-    ):
-        return
-    raise TypeError(f"{name} must be an async callable (async def or async __call__)")
+    )
+
+
+def require_async_callable(value: object, name: str) -> None:
+    """Require an async callable without invoking it."""
+    if not is_async_callable(value):
+        raise TypeError(
+            f"{name} must be an async callable (async def or async __call__)"
+        )
 
 
 async def run_workers(

@@ -62,6 +62,9 @@ CONTRIBUTOR_DOCUMENTS = frozenset(
     {"CONTRIBUTING.md", "refresh-engine-skills/validation/README.md"}
 )
 PUBLIC = frozenset(refresh_engine.__all__) | {"__version__"}
+OTEL_PUBLIC = frozenset(
+    {"OpenTelemetryEventHandler", "OpenTelemetryMetricsSink", "TelemetryConfig"}
+)
 TEMPLATES = "refresh-engine-skills/skills/*/assets/*.py"
 SKILL = "refresh-engine-skills/skills/refresh-engine/SKILL.md"
 SKILL_VERSION = re.compile(r'(?m)^  version: "(?P<version>[^"]+)"$')
@@ -324,7 +327,14 @@ def imported_names(tree: ast.AST) -> Iterator[tuple[int, str]]:
     """Yield problems with the `refresh_engine` names used by a code block."""
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module is not None:
-            if node.module.startswith("refresh_engine."):
+            if node.module == "refresh_engine.otel":
+                for alias in node.names:
+                    if alias.name not in OTEL_PUBLIC:
+                        yield (
+                            node.lineno,
+                            f"imports non-public OpenTelemetry name {alias.name!r}",
+                        )
+            elif node.module.startswith("refresh_engine."):
                 yield (
                     node.lineno,
                     f"imports from {node.module}; import from refresh_engine",

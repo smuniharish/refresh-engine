@@ -20,8 +20,10 @@ from refresh_engine import (
     EventKind,
     EventPublisher,
     RefreshEvent,
+    SchedulerConfig,
     SchedulerError,
     SchedulerState,
+    ShutdownOptions,
 )
 from tests.support import EventRecorder
 
@@ -114,14 +116,19 @@ async def make_scheduler() -> AsyncIterator[SchedulerFactory]:
             run_immediately: bool = False,
         ) -> AsyncScheduler:
             scheduler = AsyncScheduler(
-                callback, interval, events=events, run_immediately=run_immediately
+                SchedulerConfig(
+                    callback=callback,
+                    interval=interval,
+                    events=events,
+                    run_immediately=run_immediately,
+                )
             )
             created.append(scheduler)
             return scheduler
 
     yield Factory()
     for scheduler in created:
-        await scheduler.stop(cancel=True)
+        await scheduler.stop(ShutdownOptions(cancel=True))
 
 
 def recording_publisher() -> tuple[AsyncEventPublisher, EventRecorder]:
@@ -160,7 +167,7 @@ class ListPublisher(EventPublisher):
 
 def test_scheduler_requires_a_callable_callback() -> None:
     with pytest.raises(TypeError, match=exactly("callback must be callable")):
-        AsyncScheduler(cast(Any, None), interval=1)
+        AsyncScheduler(SchedulerConfig(callback=cast(Any, None), interval=1))
 
 
 @pytest.mark.parametrize(
@@ -177,13 +184,17 @@ def test_scheduler_requires_a_callable_callback() -> None:
 )
 def test_scheduler_rejects_invalid_intervals(interval: object, message: str) -> None:
     with pytest.raises(ConfigurationError, match=exactly(message)):
-        AsyncScheduler(Calls(), interval=cast(Any, interval))
+        AsyncScheduler(SchedulerConfig(callback=Calls(), interval=cast(Any, interval)))
 
 
 @pytest.mark.parametrize("value", [None, 0, 1, "", "false"])
 def test_scheduler_requires_an_actual_bool_for_run_immediately(value: object) -> None:
     with pytest.raises(ConfigurationError, match=r"^run_immediately must be a bool"):
-        AsyncScheduler(Calls(), interval=1, run_immediately=cast(Any, value))
+        AsyncScheduler(
+            SchedulerConfig(
+                callback=Calls(), interval=1, run_immediately=cast(Any, value)
+            )
+        )
 
 
 @pytest.mark.parametrize("publisher", [0, object()])
@@ -191,14 +202,44 @@ def test_scheduler_rejects_invalid_publishers_at_construction(
     publisher: object,
 ) -> None:
     with pytest.raises(TypeError, match=exactly("events must be an EventPublisher")):
-        AsyncScheduler(Calls(), interval=1, events=cast(Any, publisher))
+        AsyncScheduler(
+            SchedulerConfig(callback=Calls(), interval=1, events=cast(Any, publisher))
+        )
 
 
 def test_new_scheduler_is_stopped() -> None:
-    scheduler = AsyncScheduler(Calls(), interval=2.5)
+    scheduler = AsyncScheduler(SchedulerConfig(callback=Calls(), interval=2.5))
 
     assert scheduler.state is SchedulerState.STOPPED
     assert scheduler.interval == 2.5
+
+
+def test_scheduler_requires_a_config_object() -> None:
+    with pytest.raises(TypeError, match="config must be a SchedulerConfig"):
+        AsyncScheduler(cast(Any, Calls()))
+
+
+async def test_invalid_stop_options_do_not_change_an_active_scheduler() -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    completed = asyncio.Event()
+
+    async def blocked_callback() -> None:
+        started.set()
+        await release.wait()
+        completed.set()
+
+    scheduler = AsyncScheduler(
+        SchedulerConfig(callback=blocked_callback, interval=60, run_immediately=True)
+    )
+    async with scheduler:
+        async with asyncio.timeout(1):
+            await started.wait()
+            with pytest.raises(TypeError, match="options must be ShutdownOptions"):
+                await scheduler.stop(cast(Any, {"cancel": True}))
+            assert scheduler.state is SchedulerState.RUNNING
+            release.set()
+    assert completed.is_set()
 
 
 # Lifecycle
@@ -288,7 +329,7 @@ async def test_run_immediately_runs_the_callback_when_started(
 
 async def test_first_run_waits_for_one_interval_by_default() -> None:
     calls = Calls()
-    async with AsyncScheduler(calls, LONG_INTERVAL):
+    async with AsyncScheduler(SchedulerConfig(callback=calls, interval=LONG_INTERVAL)):
         await let_other_tasks_run()
         assert calls.count == 0
 
@@ -297,7 +338,12 @@ async def test_scheduler_accepts_explicit_false_and_custom_publisher() -> None:
     calls = Calls()
     publisher = ListPublisher(subscribed=True)
     async with AsyncScheduler(
-        calls, LONG_INTERVAL, events=publisher, run_immediately=False
+        SchedulerConfig(
+            callback=calls,
+            interval=LONG_INTERVAL,
+            events=publisher,
+            run_immediately=False,
+        )
     ):
         await let_other_tasks_run()
         assert calls.count == 0
@@ -445,7 +491,7 @@ async def test_stop_with_cancel_cancels_the_active_run(
     await scheduler.start()
     await bounded(run.started.wait())
 
-    await bounded(scheduler.stop(cancel=True))
+    await bounded(scheduler.stop(ShutdownOptions(cancel=True)))
     await bounded(publisher.drain())
 
     assert run.cancelled == 1
@@ -462,7 +508,9 @@ async def test_stop_with_cancel_cancels_the_active_run(
 
 async def test_stopping_a_scheduler_that_never_started_does_nothing() -> None:
     publisher, recorder = recording_publisher()
-    scheduler = AsyncScheduler(Calls(), INTERVAL, events=publisher)
+    scheduler = AsyncScheduler(
+        SchedulerConfig(callback=Calls(), interval=INTERVAL, events=publisher)
+    )
 
     await scheduler.stop()
     await bounded(publisher.drain())
@@ -715,7 +763,7 @@ async def test_context_manager_cancels_the_active_run_when_the_block_raises(
 def test_next_slot_stays_on_the_interval_grid(
     now: float, inclusive: bool, expected: float
 ) -> None:
-    scheduler = AsyncScheduler(Calls(), interval=10)
+    scheduler = AsyncScheduler(SchedulerConfig(callback=Calls(), interval=10))
 
     # Exercised directly: hitting exact slot boundaries through the loop clock
     # cannot be done deterministically.

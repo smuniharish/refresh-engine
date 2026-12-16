@@ -6,9 +6,8 @@ from collections.abc import Mapping
 
 from refresh_engine import (
     DiscoveryResult,
-    PlanAction,
     RefreshOperation,
-    RefreshRequest,
+    RefreshOperationContext,
     Resource,
     ResourceSnapshot,
     ResourceSource,
@@ -60,14 +59,9 @@ class Recorder(RefreshOperation):
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
+        action = operation_context.action
         self.calls.append(f"{action.value} {resource.resource_id}")
 
     def take(self) -> str:

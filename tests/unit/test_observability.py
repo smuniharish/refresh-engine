@@ -21,6 +21,7 @@ from refresh_engine import (
     ConfigurationError,
     EventKind,
     InMemoryMetrics,
+    MetricMeasurement,
     MetricsEventHandler,
     MetricsSink,
     RefreshEvent,
@@ -813,22 +814,16 @@ async def test_metrics_handler_reports_to_metrics_sink() -> None:
     calls: list[tuple[str, str, float, Mapping[str, str] | None]] = []
 
     class Sink(MetricsSink):
-        async def increment(
-            self,
-            name: str,
-            value: int = 1,
-            attributes: Mapping[str, str] | None = None,
-            /,
-        ) -> None:
+        async def increment(self, measurement: MetricMeasurement[int], /) -> None:
+            name = measurement.name
+            value = measurement.value
+            attributes = measurement.attributes
             calls.append(("increment", name, value, attributes))
 
-        async def observe(
-            self,
-            name: str,
-            value: float,
-            attributes: Mapping[str, str] | None = None,
-            /,
-        ) -> None:
+        async def observe(self, measurement: MetricMeasurement[float], /) -> None:
+            name = measurement.name
+            value = measurement.value
+            attributes = measurement.attributes
             calls.append(("observe", name, value, attributes))
 
     handler = MetricsEventHandler(Sink())
@@ -842,7 +837,7 @@ async def test_metrics_handler_reports_to_metrics_sink() -> None:
 
     operation = {"action": "refresh", "outcome": "success"}
     assert calls == [
-        ("increment", "refresh_engine.scheduler.failures", 1, None),
+        ("increment", "refresh_engine.scheduler.failures", 1, {}),
         ("increment", "refresh_engine.operations", 1, operation),
         ("observe", "refresh_engine.operation.duration", 3.0, operation),
     ]
@@ -851,10 +846,9 @@ async def test_metrics_handler_reports_to_metrics_sink() -> None:
 # InMemoryMetrics
 
 
-def test_in_memory_metrics_implements_both_sink_contracts() -> None:
+def test_in_memory_metrics_implements_the_sink_contract() -> None:
     metrics = InMemoryMetrics()
 
-    assert isinstance(metrics, MetricsSink)
     assert isinstance(metrics, MetricsSink)
 
 
@@ -865,20 +859,94 @@ def test_in_memory_metrics_starts_empty() -> None:
 async def test_in_memory_metrics_keys_sort_attributes_by_name() -> None:
     metrics = InMemoryMetrics()
 
-    await metrics.increment("requests", 1, {"b": "2", "a": "1"})
-    await metrics.observe("latency", 0.5, {"route": "/", "method": "GET"})
+    await metrics.increment(
+        MetricMeasurement(name="requests", value=1, attributes={"b": "2", "a": "1"})
+    )
+    await metrics.observe(
+        MetricMeasurement(
+            name="latency", value=0.5, attributes={"route": "/", "method": "GET"}
+        )
+    )
 
     counters, observations = metrics.snapshot()
     assert counters == {"requests{a=1,b=2}": 1}
     assert observations == {"latency{method=GET,route=/}": (0.5,)}
 
 
+async def test_metric_series_keep_delimiters_and_unicode_distinct() -> None:
+    metrics = InMemoryMetrics()
+    first = MetricMeasurement(name="m", value=2, attributes={"a": "x,b=y"})
+    second = MetricMeasurement(name="m", value=3, attributes={"a": "x", "b": "y"})
+    await metrics.increment(first)
+    await metrics.increment(second)
+    await metrics.increment(
+        MetricMeasurement(name="m", value=1, attributes={"b": "y", "a": "x"})
+    )
+    await metrics.increment(MetricMeasurement(name="m{a=x,b=y}", value=7))
+    for measurement in (first, second):
+        await metrics.observe(
+            MetricMeasurement(
+                name=measurement.name,
+                value=float(measurement.value),
+                attributes=measurement.attributes,
+            )
+        )
+    await metrics.observe(
+        MetricMeasurement(name="m", value=0.0, attributes={"β=": "", "路": "{\\}"})
+    )
+    counters, observations = metrics.snapshot()
+    assert counters == {
+        r"m{a=x\,b\=y}": 2,
+        "m{a=x,b=y}": 4,
+        r"m\{a\=x\,b\=y\}": 7,
+    }
+    assert observations == {
+        r"m{a=x\,b\=y}": (2.0,),
+        "m{a=x,b=y}": (3.0,),
+        r"m{β\==,路=\{\\\}}": (0.0,),
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("name", "", "name"),
+        ("value", True, "value"),
+        ("value", float("inf"), "value"),
+        ("attributes", [], "attributes"),
+        ("attributes", {"": "x"}, "attribute key"),
+        ("attributes", {"x": 1}, "attribute values"),
+    ],
+)
+def test_measurement_rejects_invalid_fields(
+    field: str, value: object, message: str
+) -> None:
+    arguments: dict[str, Any] = {"name": "m", "value": 1}
+    arguments[field] = value
+    with pytest.raises(ConfigurationError, match=message):
+        MetricMeasurement(**arguments)
+
+
+async def test_measurement_copies_labels_and_rejects_invalid_sink_inputs() -> None:
+    labels = {"a": ""}
+    measurement = MetricMeasurement(name="m", value=1, attributes=labels)
+    labels["a"] = "changed"
+    assert measurement.attributes == {"a": ""}
+    with pytest.raises(TypeError):
+        cast(Any, measurement.attributes)["a"] = "invalid"
+    metrics = InMemoryMetrics()
+    with pytest.raises(TypeError, match="must be a MetricMeasurement"):
+        await metrics.observe(cast(Any, "m"))
+    with pytest.raises(ConfigurationError, match="non-negative integer"):
+        await metrics.increment(MetricMeasurement(name="m", value=-1))
+
+
 async def test_in_memory_metrics_uses_the_bare_name_without_attributes() -> None:
     metrics = InMemoryMetrics()
 
-    await metrics.increment("requests")
-    await metrics.increment("requests", 2, {})
-    await metrics.increment("requests", 3, None)
+    await metrics.increment(MetricMeasurement(name="requests", value=1))
+    await metrics.increment(MetricMeasurement(name="requests", value=2, attributes={}))
+    await metrics.increment(MetricMeasurement(name="requests", value=3))
 
     counters, _ = metrics.snapshot()
     assert counters == {"requests": 6}
@@ -887,9 +955,9 @@ async def test_in_memory_metrics_uses_the_bare_name_without_attributes() -> None
 async def test_in_memory_metrics_keeps_observations_in_order() -> None:
     metrics = InMemoryMetrics()
 
-    await metrics.observe("latency", 0.5)
-    await metrics.observe("latency", 1.5)
-    await metrics.increment("latency")
+    await metrics.observe(MetricMeasurement(name="latency", value=0.5))
+    await metrics.observe(MetricMeasurement(name="latency", value=1.5))
+    await metrics.increment(MetricMeasurement(name="latency", value=1))
 
     counters, observations = metrics.snapshot()
     assert observations == {"latency": (0.5, 1.5)}
@@ -898,12 +966,12 @@ async def test_in_memory_metrics_keeps_observations_in_order() -> None:
 
 async def test_in_memory_metrics_snapshots_are_immutable_copies() -> None:
     metrics = InMemoryMetrics()
-    await metrics.increment("requests")
-    await metrics.observe("latency", 0.5)
+    await metrics.increment(MetricMeasurement(name="requests", value=1))
+    await metrics.observe(MetricMeasurement(name="latency", value=0.5))
 
     counters, observations = metrics.snapshot()
-    await metrics.increment("requests")
-    await metrics.observe("latency", 1.0)
+    await metrics.increment(MetricMeasurement(name="requests", value=1))
+    await metrics.observe(MetricMeasurement(name="latency", value=1.0))
 
     assert counters == {"requests": 1}
     assert observations == {"latency": (0.5,)}
@@ -921,8 +989,12 @@ def test_in_memory_metrics_is_thread_safe() -> None:
     async def work() -> None:
         barrier.wait(timeout=5)
         for _ in range(iterations):
-            await metrics.increment("requests", 1, {"worker": "any"})
-            await metrics.observe("latency", 1.0)
+            await metrics.increment(
+                MetricMeasurement(
+                    name="requests", value=1, attributes={"worker": "any"}
+                )
+            )
+            await metrics.observe(MetricMeasurement(name="latency", value=1.0))
 
     def run_work() -> None:
         asyncio.run(work())

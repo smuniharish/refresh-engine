@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from inspect import isasyncgen, isawaitable, iscoroutine, isgenerator
 
+from refresh_engine._internal.concurrency import is_async_callable
 from refresh_engine._internal.values import id_set, require_id, strict_bool
 from refresh_engine.contracts import ResourceSelector
 from refresh_engine.errors import ConfigurationError
@@ -102,13 +104,14 @@ class TagSelector(ResourceSelector):
 
 @dataclass(frozen=True, slots=True)
 class PredicateSelector(ResourceSelector):
-    """Select resources for which a function returns a truthy value.
+    """Select resources for which a synchronous predicate returns a truthy value.
 
     Attributes:
         predicate: Function called with each resource.
 
     Raises:
-        TypeError: If `predicate` is not callable.
+        TypeError: If the predicate is not a synchronous callable or returns an
+            awaitable or asynchronous generator.
     """
 
     predicate: Callable[[Resource], object]
@@ -117,7 +120,16 @@ class PredicateSelector(ResourceSelector):
         """Validate the predicate."""
         if not callable(self.predicate):
             raise TypeError("predicate must be callable")
+        if is_async_callable(self.predicate):
+            raise TypeError("predicate must be synchronous")
 
     def matches(self, resource: Resource, /) -> bool:
         """Return whether the predicate accepts the resource."""
-        return bool(self.predicate(resource))
+        value = self.predicate(resource)
+        if isawaitable(value):
+            if iscoroutine(value) or isgenerator(value):
+                value.close()
+            raise TypeError("predicate must not return an awaitable")
+        if isasyncgen(value):
+            raise TypeError("predicate must not return an asynchronous generator")
+        return bool(value)

@@ -6,9 +6,9 @@ from refresh_engine import (
     ContentHash,
     DiscoveryResult,
     FingerprintStrategy,
-    PlanAction,
     RefreshEngine,
     RefreshEngineConfig,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceFingerprint,
@@ -55,13 +55,7 @@ class PublishedFields(FingerprintStrategy):
         return ResourceFingerprint("sha256:published", canonical_digest(published))
 
 
-async def noop(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-    /,
-) -> None:
+async def noop(operation_context: RefreshOperationContext, /) -> None:
     return None
 
 

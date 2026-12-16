@@ -169,11 +169,13 @@ def number(
     exclusive: bool = False,
 ) -> float:
     """Return `value` if it is a finite real number within the allowed range."""
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int | float)
-        or not math.isfinite(value)
-    ):
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ConfigurationError(f"{name} must be a finite number")
+    try:
+        finite = math.isfinite(value)
+    except OverflowError as error:
+        raise ConfigurationError(f"{name} must be a finite number") from error
+    if not finite:
         raise ConfigurationError(f"{name} must be a finite number")
     if value < minimum or (exclusive and value == minimum):
         bound = "greater than" if exclusive else "at least"
@@ -199,4 +201,11 @@ def positive_int(value: object, name: str) -> int:
     """Return `value` if it is an integer of at least one."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ConfigurationError(f"{name} must be an integer of at least 1")
+    return value
+
+
+def nonnegative_int(value: object, name: str) -> int:
+    """Return a non-negative integer, rejecting boolean stand-ins."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ConfigurationError(f"{name} must be a non-negative integer")
     return value

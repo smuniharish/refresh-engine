@@ -237,6 +237,35 @@ the other modes select resources by change and accept neither.
 
 <!-- /api -->
 
+<!-- api: refresh_engine.RefreshOperationContext -->
+
+## `RefreshOperationContext` {#refresh_engine.RefreshOperationContext}
+
+*class* · `refresh_engine.RefreshOperationContext`
+
+```python
+class RefreshOperationContext:
+    def __init__(
+        self,
+        *,
+        resource: Resource,
+        snapshot: ResourceSnapshot | None,
+        action: PlanAction,
+        request: RefreshRequest,
+    ) -> None: ...
+```
+
+Input passed to an operation on each attempt.
+
+**Attributes**
+
+- `resource` (`Resource`): Resource being refreshed or deleted.
+- `snapshot` (`ResourceSnapshot | None`): Current snapshot for a refresh; `None` for a deletion.
+- `action` (`PlanAction`): Planned operation.
+- `request` (`RefreshRequest`): Request that caused the operation.
+
+<!-- /api -->
+
 <!-- api: refresh_engine.RefreshResult -->
 
 ## `RefreshResult` {#refresh_engine.RefreshResult}
@@ -271,12 +300,15 @@ class RefreshResult:
 
 Outcome and statistics of one refresh.
 
-Counts describe the resources the refresh considered. In every mode except
-`TARGETED`, `discovered_count` equals the sum of the four change counts plus the
-number of resources whose snapshot or fingerprint failed.
+Change counts describe successfully observed resources and cannot exceed
+discovery. A cancelled or failed run may have incomplete counts, and targeted
+runs need not observe all discovered resources. Successful executions count
+even if a later persistence failure prevents committing state.
 
 The `errors`, `warnings`, and `executions` collections are stored as tuples.
 Lists supplied at construction are copied.
+Success and skipped results have no errors. Partial and failed results record
+at least one error. Warnings are non-fatal and can appear with any status.
 
 **Attributes**
 
@@ -303,8 +335,7 @@ Lists supplied at construction are copied.
 
 **Raises**
 
-- `ConfigurationError`: If a collection is not a list or tuple, or contains an
-    item of the wrong type.
+- `ConfigurationError`: If a value or relationship described above is invalid.
 
 ### `failed_count` {#refresh_engine.RefreshResult.failed_count}
 
@@ -382,6 +413,26 @@ Outcome of one planned operation.
 <!-- /api -->
 
 ## Configuration
+
+<!-- api: refresh_engine.ShutdownOptions -->
+
+## `ShutdownOptions` {#refresh_engine.ShutdownOptions}
+
+*class* · `refresh_engine.ShutdownOptions`
+
+```python
+class ShutdownOptions:
+    def __init__(self, *, cancel: bool = False, wait: bool = True) -> None: ...
+```
+
+Whether to cancel active work and wait for shutdown.
+
+**Attributes**
+
+- `cancel` (`bool`): Cancel active work rather than letting it finish.
+- `wait` (`bool`): Wait for shutdown to finish before returning.
+
+<!-- /api -->
 
 <!-- api: refresh_engine.RefreshConfig -->
 

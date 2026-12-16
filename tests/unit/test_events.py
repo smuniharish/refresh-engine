@@ -21,13 +21,12 @@ from refresh_engine import (
     EventHandlerLike,
     EventKind,
     EventPublisher,
-    PlanAction,
+    EventPublisherConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshEvent,
+    RefreshOperationContext,
     RefreshRequest,
-    Resource,
-    ResourceSnapshot,
 )
 from tests.support import EventRecorder, FakeSource
 
@@ -128,6 +127,11 @@ def test_refresh_event_equality_and_hash_ignore_the_error() -> None:
 
 
 # EventPublisher
+
+
+def test_publisher_requires_a_config_object() -> None:
+    with pytest.raises(TypeError, match="config must be an EventPublisherConfig"):
+        AsyncEventPublisher(cast(Any, {"capacity": 4}))
 
 
 def test_event_handler_abc_requires_an_async_call_method() -> None:
@@ -545,7 +549,7 @@ async def test_async_handler_exceptions_are_isolated() -> None:
 
 
 async def test_errors_keep_only_the_most_recent_exceptions() -> None:
-    publisher = AsyncEventPublisher(max_errors=2)
+    publisher = AsyncEventPublisher(EventPublisherConfig(max_errors=2))
     raised: list[Exception] = []
 
     async def failing(item: RefreshEvent) -> None:
@@ -568,7 +572,7 @@ def test_max_errors_must_be_a_positive_integer(max_errors: object) -> None:
         ConfigurationError,
         match=f"^{re.escape('max_errors must be an integer of at least 1')}$",
     ):
-        AsyncEventPublisher(max_errors=cast(Any, max_errors))
+        AsyncEventPublisher(EventPublisherConfig(max_errors=cast(Any, max_errors)))
 
 
 async def test_drain_waits_until_queued_events_are_delivered() -> None:
@@ -730,17 +734,17 @@ def resource_event(index: int) -> RefreshEvent:
 
 def test_capacity_is_validated_and_exposed() -> None:
     assert AsyncEventPublisher().capacity == 100_000
-    assert AsyncEventPublisher(capacity=5).capacity == 5
+    assert AsyncEventPublisher(EventPublisherConfig(capacity=5)).capacity == 5
     for value in (0, -1, 1.5, True):
         with pytest.raises(
             ConfigurationError,
             match=re.escape("capacity must be an integer of at least 1"),
         ):
-            AsyncEventPublisher(capacity=cast(Any, value))
+            AsyncEventPublisher(EventPublisherConfig(capacity=cast(Any, value)))
 
 
 async def test_queue_under_normal_load_delivers_everything() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
@@ -757,7 +761,7 @@ async def test_queue_under_normal_load_delivers_everything() -> None:
 async def test_saturated_queue_drops_newest_events_and_logs_once_per_episode(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    publisher = AsyncEventPublisher(capacity=3)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=3))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
@@ -789,7 +793,7 @@ async def test_saturated_queue_drops_newest_events_and_logs_once_per_episode(
 
 
 async def test_boundary_events_use_the_reserve_when_the_queue_is_full() -> None:
-    publisher = AsyncEventPublisher(capacity=2)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=2))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
@@ -810,7 +814,7 @@ async def test_boundary_events_use_the_reserve_when_the_queue_is_full() -> None:
 
 
 async def test_sustained_production_keeps_memory_bounded() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     publisher.subscribe(EventRecorder())
 
     for index in range(5_000):
@@ -825,7 +829,7 @@ async def test_sustained_production_keeps_memory_bounded() -> None:
 
 
 async def test_slow_subscriber_never_blocks_publishing_and_subscribers_agree() -> None:
-    publisher = AsyncEventPublisher(capacity=4)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=4))
     release = asyncio.Event()
     slow_seen: list[str | None] = []
     fast = EventRecorder()
@@ -850,7 +854,7 @@ async def test_slow_subscriber_never_blocks_publishing_and_subscribers_agree() -
 
 
 async def test_handler_failure_under_saturation_does_not_stop_delivery() -> None:
-    publisher = AsyncEventPublisher(capacity=2)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=2))
     recorder = EventRecorder()
 
     async def broken(item: RefreshEvent) -> None:
@@ -900,7 +904,7 @@ class Gate(EventHandler):
 async def test_drain_redelivers_the_event_interrupted_by_dispatcher_cancellation() -> (
     None
 ):
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     gate = Gate()
     publisher.subscribe(gate)
     for index in range(3):
@@ -918,7 +922,7 @@ async def test_drain_redelivers_the_event_interrupted_by_dispatcher_cancellation
 
 
 async def test_cancelling_before_delivery_starts_keeps_every_event_queued() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
     for index in range(3):
@@ -933,7 +937,7 @@ async def test_cancelling_before_delivery_starts_keeps_every_event_queued() -> N
 
 
 async def test_handlers_after_the_interrupted_one_receive_the_event_once() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     before, after = EventRecorder(), EventRecorder()
     gate = Gate()
     publisher.subscribe(before)
@@ -952,7 +956,7 @@ async def test_handlers_after_the_interrupted_one_receive_the_event_once() -> No
 
 
 async def test_publishing_after_cancellation_redelivers_before_new_events() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     gate = Gate()
     publisher.subscribe(gate)
     publisher.publish(resource_event(0))
@@ -968,7 +972,7 @@ async def test_publishing_after_cancellation_redelivers_before_new_events() -> N
 
 
 async def test_repeated_cancellation_and_restart_cycles_lose_no_events() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     gate = Gate(blocks=3)
     publisher.subscribe(gate)
     publisher.publish(resource_event(0))
@@ -991,7 +995,7 @@ async def test_repeated_cancellation_and_restart_cycles_lose_no_events() -> None
 
 
 async def test_an_unsubscribed_interrupted_handler_is_not_called_again() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     gate = Gate()
     after = EventRecorder()
     publisher.subscribe(gate)
@@ -1010,7 +1014,7 @@ async def test_an_unsubscribed_interrupted_handler_is_not_called_again() -> None
 async def test_a_handler_raising_cancelled_error_on_its_own_is_a_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     recorder = EventRecorder()
 
     async def cancelled(item: RefreshEvent) -> None:
@@ -1029,7 +1033,7 @@ async def test_a_handler_raising_cancelled_error_on_its_own_is_a_failure(
 
 
 async def test_drain_leaves_events_queued_when_no_handler_remains() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
     publisher.publish(resource_event(0))
@@ -1057,7 +1061,7 @@ def flood(publisher: AsyncEventPublisher) -> None:
 
 
 async def test_closing_events_are_kept_when_the_reserve_is_exhausted() -> None:
-    publisher = AsyncEventPublisher(capacity=4)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=4))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
@@ -1101,7 +1105,7 @@ async def test_full_lifecycle_tracking_rejects_new_starts_instead_of_evicting(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.WARNING, logger="refresh_engine")
-    publisher = AsyncEventPublisher(capacity=3)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=3))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
@@ -1170,7 +1174,7 @@ async def test_full_lifecycle_tracking_rejects_new_starts_instead_of_evicting(
 async def test_every_terminal_event_releases_lifecycle_capacity(
     closer: EventKind,
 ) -> None:
-    publisher = AsyncEventPublisher(capacity=2)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=2))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
@@ -1204,7 +1208,7 @@ async def test_every_terminal_event_releases_lifecycle_capacity(
 async def test_every_resource_closer_releases_lifecycle_capacity(
     closer: EventKind,
 ) -> None:
-    publisher = AsyncEventPublisher(capacity=2)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=2))
     publisher.subscribe(EventRecorder())
 
     await deliver(publisher, lifecycle(EventKind.REFRESH_STARTED, "r"))
@@ -1221,7 +1225,7 @@ async def test_every_resource_closer_releases_lifecycle_capacity(
 
 
 async def test_concurrent_refreshes_never_exceed_the_lifecycle_capacity() -> None:
-    publisher = AsyncEventPublisher(capacity=4)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=4))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
     peak = 0
@@ -1269,7 +1273,7 @@ def kinds(recorder: EventRecorder) -> list[tuple[EventKind, str | None, str | No
 async def test_the_last_unsubscribed_handler_still_receives_open_lifecycle_ends() -> (
     None
 ):
-    publisher = AsyncEventPublisher(capacity=2)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=2))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
     publisher.publish(lifecycle(EventKind.REFRESH_STARTED, "r"))
@@ -1420,16 +1424,11 @@ async def test_an_interrupted_lifecycle_end_is_redelivered_after_unsubscribing()
 
 
 async def test_lifecycles_left_open_by_the_last_unsubscribe_are_closed() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
         await publisher.drain()
         assert publisher.open_lifecycles == 2
         publisher.unsubscribe(recorder)
@@ -1460,12 +1459,7 @@ async def test_engine_events_share_one_lifecycle_identity_per_refresh() -> None:
     recorder = EventRecorder()
     publisher.subscribe(recorder)
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
         return None
 
     engine = RefreshEngine(
@@ -1491,7 +1485,7 @@ async def test_engine_events_share_one_lifecycle_identity_per_refresh() -> None:
 
 
 async def test_events_without_a_tracked_lifecycle_are_not_tracked() -> None:
-    publisher = AsyncEventPublisher(capacity=10)
+    publisher = AsyncEventPublisher(EventPublisherConfig(capacity=10))
     publisher.subscribe(EventRecorder())
 
     publisher.publish(event(EventKind.REFRESH_STARTED))

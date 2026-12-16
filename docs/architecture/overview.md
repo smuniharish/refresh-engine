@@ -49,7 +49,8 @@ invalid arguments.
 shutdown path. Engines and schedulers are asynchronous context managers, cancellation
 propagates cooperatively, and shutdown either waits for running work or cancels it
 deliberately. Code that a refresh or a scheduled run waits for can close or stop
-what it belongs to with `wait=False`, and a refresh awaited directly by the engine's
+what it belongs to with `ShutdownOptions(wait=False)`, and a refresh awaited
+directly by the engine's
 own source or operation fails with an error instead of deadlocking. Each refresh
 runs in the context of the code that requested it.
 

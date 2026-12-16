@@ -35,6 +35,7 @@ DEVELOPMENT_DIRECTORIES = {
 SMOKE_TEST = """
 import asyncio
 import sys
+from importlib.util import find_spec
 
 import refresh_engine
 from refresh_engine import (
@@ -56,8 +57,8 @@ class Source(ResourceSource):
         return ResourceSnapshot(resource.resource_id, content="ok")
 
 
-async def operation(resource, snapshot, action, request, /):
-    return None
+async def operation(context, /):
+    assert context.snapshot.resource_id == context.resource.resource_id
 
 
 async def main():
@@ -69,6 +70,8 @@ async def main():
 
 asyncio.run(main())
 assert refresh_engine.__version__ == sys.argv[1], refresh_engine.__version__
+assert "refresh_engine.otel" not in sys.modules
+assert find_spec("opentelemetry") is None
 print("smoke test passed on Python", sys.version.split()[0])
 """
 
@@ -172,7 +175,7 @@ def validate_sdist(sdist: Path) -> None:
         fail(f"the sdist contains unexpected files: {unexpected[:5]}")
 
 
-def smoke_test(wheel: Path, version: str, python: str) -> None:
+def smoke_test(distribution: Path, version: str, python: str) -> None:
     with tempfile.TemporaryDirectory(prefix="refresh-engine-smoke-") as directory:
         venv = Path(directory) / "venv"
         subprocess.run(
@@ -180,7 +183,7 @@ def smoke_test(wheel: Path, version: str, python: str) -> None:
         )
         executable = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         install = ["uv", "pip", "install", "--quiet", "--python", str(executable)]
-        subprocess.run([*install, str(wheel)], check=True)
+        subprocess.run([*install, str(distribution)], check=True)
         subprocess.run(
             [str(executable), "-W", "error", "-c", SMOKE_TEST, version],
             check=True,
@@ -206,8 +209,11 @@ def main() -> None:
         fail("expected exactly one wheel and one sdist")
     validate_wheel(wheels[0], version, project["requires-python"])
     validate_sdist(sdists[0])
-    for python in arguments.pythons or ["3.12"]:
+    pythons = arguments.pythons or ["3.12"]
+    for python in pythons:
         smoke_test(wheels[0].resolve(), version, python)
+    print("smoke-testing the sdist", flush=True)
+    smoke_test(sdists[0].resolve(), version, pythons[0])
     print("distribution validation passed")
 
 

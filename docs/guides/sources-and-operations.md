@@ -92,24 +92,20 @@ async def snapshot(self, resource: Resource, /) -> ResourceSnapshot:
 
 ## Implementing an operation
 
-An async function or callable object can use this signature:
+An async function or callable object receives a single
+[`RefreshOperationContext`](../api/models.md#refresh_engine.RefreshOperationContext):
 
 ```python
-from refresh_engine import PlanAction, RefreshRequest, Resource, ResourceSnapshot
+from refresh_engine import PlanAction, RefreshOperationContext
 
 
-async def publish(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-    /,
-) -> None:
-    if action is PlanAction.DELETE:
-        await destination.delete(resource.resource_id)
+async def publish(context: RefreshOperationContext, /) -> None:
+    resource_id = context.resource.resource_id
+    if context.action is PlanAction.DELETE:
+        await destination.delete(resource_id)
     else:
-        assert snapshot is not None
-        await destination.upsert(resource.resource_id, snapshot.content)
+        assert context.snapshot is not None
+        await destination.upsert(resource_id, context.snapshot.content)
 ```
 
 - For `PlanAction.REFRESH`, `resource` is the discovered resource and `snapshot` is

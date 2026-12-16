@@ -199,40 +199,29 @@ class InMemoryMetrics(MetricsSink): ...
 
 Thread-safe in-memory metric sink for tests and small deployments.
 
-Metrics are keyed by name and attributes, formatted as
-`name{key=value,...}` with attributes sorted by key.
+Series are identified by their name and sorted attributes. Snapshot keys are
+displayed as `name{key=value,...}`; backslashes, braces, commas, and equals
+signs within names, keys, or values are escaped with a backslash.
 
 ### `increment` {#refresh_engine.InMemoryMetrics.increment}
 
 *method* · `refresh_engine.InMemoryMetrics.increment`
 
 ```python
-async def increment(
-    self,
-    name: str,
-    value: int = 1,
-    attributes: Mapping[str, str] | None = None,
-    /,
-) -> None: ...
+async def increment(self, measurement: MetricMeasurement[int], /) -> None: ...
 ```
 
-Add `value` to the counter `name`.
+Add a non-negative integer measurement to a counter.
 
 ### `observe` {#refresh_engine.InMemoryMetrics.observe}
 
 *method* · `refresh_engine.InMemoryMetrics.observe`
 
 ```python
-async def observe(
-    self,
-    name: str,
-    value: float,
-    attributes: Mapping[str, str] | None = None,
-    /,
-) -> None: ...
+async def observe(self, measurement: MetricMeasurement[float], /) -> None: ...
 ```
 
-Record one observation of `value` for the metric `name`.
+Record a numeric observation.
 
 ### `snapshot` {#refresh_engine.InMemoryMetrics.snapshot}
 
@@ -250,6 +239,35 @@ Return immutable copies of the counters and observations.
 
 The optional adapter is available from `refresh_engine.otel`.
 
+<!-- api: refresh_engine.otel.TelemetryConfig -->
+
+## `TelemetryConfig` {#refresh_engine.otel.TelemetryConfig}
+
+*class* · `refresh_engine.otel.TelemetryConfig`
+
+```python
+class TelemetryConfig:
+    def __init__(
+        self,
+        *,
+        tracer: Tracer,
+        meter: Meter,
+        prefix: str = "refresh_engine",
+        record_identifiers: bool = False,
+    ) -> None: ...
+```
+
+Caller-owned OpenTelemetry instruments and export settings.
+
+**Attributes**
+
+- `tracer` (`Tracer`): Tracer used for refresh and resource spans.
+- `meter` (`Meter`): Meter used to create instruments.
+- `prefix` (`str`): Namespace for metric names.
+- `record_identifiers` (`bool`): Include resource and correlation IDs in spans.
+
+<!-- /api -->
+
 <!-- api: refresh_engine.otel.OpenTelemetryEventHandler -->
 
 ## `OpenTelemetryEventHandler` {#refresh_engine.otel.OpenTelemetryEventHandler}
@@ -258,14 +276,7 @@ The optional adapter is available from `refresh_engine.otel`.
 
 ```python
 class OpenTelemetryEventHandler(EventHandler):
-    def __init__(
-        self,
-        tracer: Tracer,
-        meter: Meter,
-        *,
-        prefix: str = "refresh_engine",
-        record_identifiers: bool = False,
-    ) -> None: ...
+    def __init__(self, config: TelemetryConfig, /) -> None: ...
 ```
 
 Export lifecycle metrics and one refresh/resource span per operation.
@@ -299,9 +310,9 @@ forgotten; such a start can be ignored when it is delivered after more than
 1,024 other refreshes finished. Span bookkeeping runs even when recording a
 metric or ending another span fails.
 
-**Raises**
+**Parameters**
 
-- `ConfigurationError`: If `record_identifiers` is not a `bool`.
+- `config` (`TelemetryConfig`): Instruments and export settings.
 
 <!-- /api -->
 
@@ -323,13 +334,7 @@ Write refresh-engine counters and observations to a supplied meter.
 *method* · `refresh_engine.otel.OpenTelemetryMetricsSink.increment`
 
 ```python
-async def increment(
-    self,
-    name: str,
-    value: int = 1,
-    attributes: Mapping[str, str] | None = None,
-    /,
-) -> None: ...
+async def increment(self, measurement: MetricMeasurement[int], /) -> None: ...
 ```
 
 Add a value to a counter, creating the instrument on first use.
@@ -339,13 +344,7 @@ Add a value to a counter, creating the instrument on first use.
 *method* · `refresh_engine.otel.OpenTelemetryMetricsSink.observe`
 
 ```python
-async def observe(
-    self,
-    name: str,
-    value: float,
-    attributes: Mapping[str, str] | None = None,
-    /,
-) -> None: ...
+async def observe(self, measurement: MetricMeasurement[float], /) -> None: ...
 ```
 
 Record a value in a histogram, creating the instrument on first use.

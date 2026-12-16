@@ -14,12 +14,12 @@ from refresh_engine import (
     EngineClosedError,
     EventKind,
     OverlapPolicy,
-    PlanAction,
     RefreshConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshEvent,
     RefreshMode,
+    RefreshOperationContext,
     RefreshPhase,
     RefreshRequest,
     RefreshResult,
@@ -27,7 +27,9 @@ from refresh_engine import (
     Resource,
     ResourceSnapshot,
     ResourceSource,
+    SchedulerConfig,
     SchedulerState,
+    ShutdownOptions,
     TriggerSource,
 )
 from tests.support import EventRecorder, FakeSource, RecordingOperation
@@ -45,13 +47,8 @@ async def settle() -> None:
 async def test_awaiting_a_refresh_from_an_operation_fails_only_that_operation() -> None:
     errors: list[RuntimeError] = []
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
         if resource.resource_id == "a":
             try:
                 await engine.refresh(
@@ -102,14 +99,8 @@ async def test_an_operation_can_request_a_refresh_without_waiting_for_it() -> No
     recorder = RecordingOperation()
     follow_ups: list[asyncio.Task[RefreshResult]] = []
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
-        await recorder(resource, snapshot, action, request)
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        await recorder(operation_context)
         if not follow_ups:
             follow_ups.append(
                 asyncio.create_task(
@@ -137,16 +128,10 @@ async def test_an_operation_can_request_a_refresh_without_waiting_for_it() -> No
 async def test_closing_from_an_operation_returns_without_waiting() -> None:
     recorder = RecordingOperation()
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
         await engine.close()
         assert engine.closed
-        await recorder(resource, snapshot, action, request)
+        await recorder(operation_context)
 
     engine = RefreshEngine(
         RefreshEngineConfig(
@@ -165,14 +150,8 @@ async def test_closing_from_an_operation_returns_without_waiting() -> None:
 
 
 async def test_closing_with_cancel_from_an_operation_cancels_its_refresh() -> None:
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
-        await engine.close(cancel=True)
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        await engine.close(ShutdownOptions(cancel=True))
         await asyncio.sleep(0)
 
     engine = RefreshEngine(
@@ -196,13 +175,7 @@ async def test_closing_from_a_task_started_by_an_operation_waits_for_the_refresh
         await engine.close()
         return recorder.kinds()
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
         shutdowns.append(asyncio.create_task(shutdown()))
         await settle()
 
@@ -222,13 +195,7 @@ async def test_closing_without_waiting_lets_accepted_refreshes_finish() -> None:
     started = asyncio.Event()
     release = asyncio.Event()
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
         started.set()
         await release.wait()
 
@@ -238,7 +205,7 @@ async def test_closing_without_waiting_lets_accepted_refreshes_finish() -> None:
     async with asyncio.timeout(LIMIT):
         running = asyncio.create_task(engine.refresh(RefreshRequest()))
         await started.wait()
-        await engine.close(wait=False)
+        await engine.close(ShutdownOptions(wait=False))
         assert engine.closed
         assert not running.done()
         with pytest.raises(EngineClosedError):
@@ -275,23 +242,21 @@ async def test_closing_from_an_event_handler_does_not_wait_for_the_handler() -> 
 async def test_an_operation_can_stop_the_scheduler_without_waiting() -> None:
     stopped = asyncio.Event()
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
-        await scheduler.stop(wait=False)
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        await scheduler.stop(ShutdownOptions(wait=False))
         stopped.set()
 
     engine = RefreshEngine(
         RefreshEngineConfig(source=FakeSource({"a": 1}), operation=operation)
     )
     scheduler = AsyncScheduler(
-        lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED)),
-        60,
-        run_immediately=True,
+        SchedulerConfig(
+            callback=lambda: engine.refresh(
+                RefreshRequest(trigger=TriggerSource.SCHEDULED)
+            ),
+            interval=60,
+            run_immediately=True,
+        )
     )
     async with asyncio.timeout(LIMIT):
         await scheduler.start()
@@ -310,17 +275,12 @@ async def test_stopping_without_waiting_from_a_refresh_a_scheduled_run_waits_for
     stopped = asyncio.Event()
     scheduled_results: list[RefreshResult] = []
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        request = operation_context.request
         if request.correlation_id == "manual":
             running.set()
             await release.wait()
-            await scheduler.stop(wait=False)
+            await scheduler.stop(ShutdownOptions(wait=False))
             stopped.set()
 
     async def scheduled() -> None:
@@ -332,7 +292,9 @@ async def test_stopping_without_waiting_from_a_refresh_a_scheduled_run_waits_for
     engine = RefreshEngine(
         RefreshEngineConfig(source=FakeSource({"a": 1}), operation=operation)
     )
-    scheduler = AsyncScheduler(scheduled, 60, run_immediately=True)
+    scheduler = AsyncScheduler(
+        SchedulerConfig(callback=scheduled, interval=60, run_immediately=True)
+    )
     async with asyncio.timeout(LIMIT):
         manual = asyncio.create_task(
             engine.refresh(
@@ -361,7 +323,9 @@ async def test_stopping_from_a_task_started_by_the_callback_waits_for_the_run() 
         spawned.set()
         await release.wait()
 
-    scheduler = AsyncScheduler(callback, 60, run_immediately=True)
+    scheduler = AsyncScheduler(
+        SchedulerConfig(callback=callback, interval=60, run_immediately=True)
+    )
     async with asyncio.timeout(LIMIT):
         await scheduler.start()
         await spawned.wait()
@@ -389,13 +353,8 @@ async def test_each_queued_refresh_runs_in_the_context_of_its_caller() -> None:
 
     source = Source({"a": 1})
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        request = operation_context.request
         seen[request.correlation_id] = (source.caller, CALLER.get())
         if request.correlation_id == "first":
             running.set()

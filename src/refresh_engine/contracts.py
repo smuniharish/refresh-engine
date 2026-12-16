@@ -5,17 +5,18 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Coroutine, Mapping
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from math import inf
 from types import MappingProxyType, TracebackType
 from typing import TYPE_CHECKING, Any, Self
 
-from refresh_engine.errors import StateStoreError
+from refresh_engine._internal.values import id_set, number, require_id
+from refresh_engine.errors import ConfigurationError, StateStoreError
 
 if TYPE_CHECKING:
     from refresh_engine.models import (
         DiscoveryResult,
-        PlanAction,
-        RefreshRequest,
+        RefreshOperationContext,
         Resource,
         ResourceFingerprint,
         ResourceSnapshot,
@@ -24,12 +25,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "FingerprintStrategy",
+    "MetricMeasurement",
     "MetricsSink",
     "RefreshOperation",
     "RefreshOperationCallable",
     "RefreshOperationLike",
     "ResourceSelector",
     "ResourceSource",
+    "StateChanges",
     "StateStore",
     "StateTransaction",
 ]
@@ -51,25 +54,12 @@ class RefreshOperation(ABC):
     """Base class for refresh operations."""
 
     @abstractmethod
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, context: RefreshOperationContext, /) -> None:
         """Refresh or delete one resource."""
 
 
 type RefreshOperationCallable = Callable[
-    [
-        "Resource",
-        "ResourceSnapshot | None",
-        "PlanAction",
-        "RefreshRequest",
-    ],
-    Coroutine[Any, Any, None],
+    ["RefreshOperationContext"], Coroutine[Any, Any, None]
 ]
 """An async function, bound method, or callable instance with an async `__call__`.
 
@@ -89,6 +79,32 @@ class FingerprintStrategy(ABC):
         """Fingerprint a snapshot deterministically."""
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StateChanges:
+    """Immutable batch of state changes for one atomic commit.
+
+    Attributes:
+        puts: States to insert or update, keyed by their resource IDs.
+        deletes: IDs to remove. Disjoint from the keys of `puts`.
+    """
+
+    puts: Mapping[str, ResourceState] = field(default_factory=dict, hash=False)
+    deletes: AbstractSet[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        """Validate and copy the batch."""
+        from refresh_engine._internal.states import check_states
+
+        puts = MappingProxyType(dict(check_states(self.puts, "puts")))
+        if not isinstance(self.deletes, AbstractSet):
+            raise ConfigurationError("deletes must be a set of resource IDs")
+        deletes = id_set(self.deletes, "deletes")
+        if not deletes.isdisjoint(puts):
+            raise ConfigurationError("puts and deletes must not contain the same ID")
+        object.__setattr__(self, "puts", puts)
+        object.__setattr__(self, "deletes", deletes)
+
+
 class StateTransaction(ABC):
     """Base class for transactions that stage changes and apply them at once.
 
@@ -106,10 +122,10 @@ class StateTransaction(ABC):
                 super().__init__()
                 self._database = database
 
-            async def apply_changes(self, puts, deletes, /) -> None:
+            async def apply_changes(self, changes: StateChanges, /) -> None:
                 async with self._database.transaction():
-                    await self._database.upsert_many(puts.values())
-                    await self._database.delete_many(deletes)
+                    await self._database.upsert_many(changes.puts.values())
+                    await self._database.delete_many(changes.deletes)
         ```
     """
 
@@ -155,12 +171,11 @@ class StateTransaction(ABC):
         """
         self._ensure_open()
         self._closed = True
-        puts = MappingProxyType(self._staged_puts)
-        deletes = frozenset(self._staged_deletes)
+        puts, deletes = self._staged_puts, self._staged_deletes
         self._staged_puts = {}
         self._staged_deletes = set()
         if puts or deletes:
-            await self.apply_changes(puts, deletes)
+            await self.apply_changes(StateChanges(puts=puts, deletes=deletes))
 
     async def rollback(self) -> None:
         """Discard the staged changes and close the transaction; safe to repeat."""
@@ -187,19 +202,13 @@ class StateTransaction(ABC):
             await self.rollback()
 
     @abstractmethod
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: AbstractSet[str],
-        /,
-    ) -> None:
+    async def apply_changes(self, changes: StateChanges, /) -> None:
         """Persist staged upserts and deletions atomically.
 
         Either every change is applied or none is.
 
         Args:
-            puts: States to insert or update, keyed by resource ID.
-            deletes: IDs of states to remove. Disjoint from the keys of `puts`.
+            changes: The immutable batch of states to upsert and IDs to delete.
 
         Raises:
             StateStoreError: If the changes cannot be applied.
@@ -273,28 +282,49 @@ class ResourceSelector(ABC):
         return _Not(self)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MetricMeasurement[Value: (int, float)]:
+    """One named numeric measurement with immutable string labels.
+
+    Attributes:
+        name: Non-empty metric name.
+        value: Finite number. Counters require a non-negative integer.
+        attributes: String labels with non-empty keys; values may be empty.
+    """
+
+    name: str
+    value: Value
+    attributes: Mapping[str, str] = field(default_factory=dict, hash=False)
+
+    def __post_init__(self) -> None:
+        """Validate and copy the measurement."""
+        require_id(self.name, "name")
+        number(self.value, "value", minimum=-inf)
+        if not isinstance(self.attributes, Mapping):
+            raise ConfigurationError("attributes must be a mapping")
+        attributes = dict(self.attributes)
+        for key, value in attributes.items():
+            require_id(key, "attribute key")
+            if not isinstance(value, str):
+                raise ConfigurationError("attribute values must be strings")
+        object.__setattr__(self, "attributes", MappingProxyType(attributes))
+
+
 class MetricsSink(ABC):
     """Base class for metric sinks."""
 
     @abstractmethod
-    async def increment(
-        self,
-        name: str,
-        value: int = 1,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
-        """Add `value` to the counter `name`."""
+    async def increment(self, measurement: MetricMeasurement[int], /) -> None:
+        """Add a non-negative integer measurement to a counter."""
 
     @abstractmethod
-    async def observe(
-        self,
-        name: str,
-        value: float,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
-        """Record one observation of `value` for the metric `name`."""
+    async def observe(self, measurement: MetricMeasurement[float], /) -> None:
+        """Record a numeric observation."""
+
+
+def _require_measurement(measurement: object, /) -> None:
+    if not isinstance(measurement, MetricMeasurement):
+        raise TypeError("measurement must be a MetricMeasurement")
 
 
 def _is_selector(value: object) -> bool:

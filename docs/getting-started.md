@@ -47,26 +47,23 @@ class InventorySource(ResourceSource):
 
 ### 2. Describe the operation
 
-The operation receives the resource, its snapshot, the planned action, and the
-request. It raises an exception to report a failure.
+The operation receives one
+[`RefreshOperationContext`](api/models.md#refresh_engine.RefreshOperationContext)
+with the resource, its snapshot, the planned action, and the request. It raises
+an exception to report a failure.
 
 ```python
-from refresh_engine import PlanAction, RefreshRequest, Resource, ResourceSnapshot
+from refresh_engine import PlanAction, RefreshOperationContext
 
 SEARCH_INDEX: dict[str, int] = {}
 
 
-async def update_index(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-    /,
-) -> None:
-    if action is PlanAction.DELETE:
-        SEARCH_INDEX.pop(resource.resource_id, None)
-    elif snapshot is not None:
-        SEARCH_INDEX[resource.resource_id] = snapshot.content
+async def update_index(context: RefreshOperationContext, /) -> None:
+    resource_id = context.resource.resource_id
+    if context.action is PlanAction.DELETE:
+        SEARCH_INDEX.pop(resource_id, None)
+    elif context.snapshot is not None:
+        SEARCH_INDEX[resource_id] = context.snapshot.content
 ```
 
 ### 3. Run refreshes
@@ -80,6 +77,7 @@ from refresh_engine import (
     PlanAction,
     RefreshEngine,
     RefreshEngineConfig,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -100,17 +98,12 @@ class InventorySource(ResourceSource):
         )
 
 
-async def update_index(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-    /,
-) -> None:
-    if action is PlanAction.DELETE:
-        SEARCH_INDEX.pop(resource.resource_id, None)
-    elif snapshot is not None:
-        SEARCH_INDEX[resource.resource_id] = snapshot.content
+async def update_index(context: RefreshOperationContext, /) -> None:
+    resource_id = context.resource.resource_id
+    if context.action is PlanAction.DELETE:
+        SEARCH_INDEX.pop(resource_id, None)
+    elif context.snapshot is not None:
+        SEARCH_INDEX[resource_id] = context.snapshot.content
 
 
 async def main() -> None:
@@ -156,6 +149,7 @@ The engine API has two typed inputs:
 
 ## Next steps
 
+- Upgrading an existing integration? See [Migrating to 3.0](migration.md).
 - Learn the vocabulary in [Concepts](concepts.md).
 - Choose a [refresh mode](guides/refresh-modes.md), make change detection cheap
   with [cheap indicators](guides/change-detection.md#cheap-indicators), and keep

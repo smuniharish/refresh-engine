@@ -102,7 +102,7 @@ class PredicateSelector(ResourceSelector):
     def __init__(self, predicate: Callable[[Resource], object]) -> None: ...
 ```
 
-Select resources for which a function returns a truthy value.
+Select resources for which a synchronous predicate returns a truthy value.
 
 **Attributes**
 
@@ -110,7 +110,8 @@ Select resources for which a function returns a truthy value.
 
 **Raises**
 
-- `TypeError`: If `predicate` is not callable.
+- `TypeError`: If the predicate is not a synchronous callable or returns an
+    awaitable or asynchronous generator.
 
 ### `matches` {#refresh_engine.PredicateSelector.matches}
 

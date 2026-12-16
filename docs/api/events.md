@@ -413,6 +413,26 @@ handler, which would otherwise wait for its own delivery.
 
 <!-- /api -->
 
+<!-- api: refresh_engine.EventPublisherConfig -->
+
+## `EventPublisherConfig` {#refresh_engine.EventPublisherConfig}
+
+*class* · `refresh_engine.EventPublisherConfig`
+
+```python
+class EventPublisherConfig:
+    def __init__(self, *, max_errors: int = 100, capacity: int = 100000) -> None: ...
+```
+
+Capacity limits for an async publisher.
+
+**Attributes**
+
+- `max_errors` (`int`): Number of most recent handler exceptions to retain.
+- `capacity` (`int`): Maximum undelivered events, excluding reserved slots.
+
+<!-- /api -->
+
 <!-- api: refresh_engine.AsyncEventPublisher -->
 
 ## `AsyncEventPublisher` {#refresh_engine.AsyncEventPublisher}
@@ -421,7 +441,11 @@ handler, which would otherwise wait for its own delivery.
 
 ```python
 class AsyncEventPublisher(EventPublisher):
-    def __init__(self, *, max_errors: int = 100, capacity: int = 100000) -> None: ...
+    def __init__(
+        self,
+        config: EventPublisherConfig = _DEFAULT_EVENT_PUBLISHER,
+        /,
+    ) -> None: ...
 ```
 
 Deliver events to handlers in publication order from a background task.
@@ -493,13 +517,7 @@ them; correlate events with their `refresh_id` and `correlation_id`.
 
 **Parameters**
 
-- `max_errors` (`int`, default `100`): Number of most recent handler exceptions to keep.
-- `capacity` (`int`, default `100000`): Maximum number of undelivered events, not counting the reserve
-    for boundary events.
-
-**Raises**
-
-- `ConfigurationError`: If `max_errors` or `capacity` is less than 1.
+- `config` (`EventPublisherConfig`, default `_DEFAULT_EVENT_PUBLISHER`): Queue and error-history limits.
 
 ### `BOUNDARY_RESERVE` {#refresh_engine.AsyncEventPublisher.BOUNDARY_RESERVE}
 

@@ -18,7 +18,13 @@ from refresh_engine.contracts import (
 )
 from refresh_engine.events import AsyncEventPublisher, EventPublisher
 from refresh_engine.fingerprints import CompositeHash
-from refresh_engine.models import RefreshConfig, RefreshRequest, RefreshResult
+from refresh_engine.models import (
+    _DEFAULT_SHUTDOWN,
+    RefreshConfig,
+    RefreshRequest,
+    RefreshResult,
+    ShutdownOptions,
+)
 from refresh_engine.stores import InMemoryStateStore
 
 __all__ = ["RefreshEngine", "RefreshEngineConfig"]
@@ -161,22 +167,24 @@ class RefreshEngine:
             raise TypeError("request must be a RefreshRequest")
         return await self._coordinator.submit(request)
 
-    async def close(self, *, cancel: bool = False, wait: bool = True) -> None:
+    async def close(self, options: ShutdownOptions = _DEFAULT_SHUTDOWN, /) -> None:
         """Stop accepting requests, finish accepted ones, and deliver pending events.
 
         Closing twice is safe.
 
         Args:
-            cancel: Cancel the running and queued refreshes instead of letting them
-                finish; their callers receive `CANCELLED` results.
-            wait: Wait until the accepted refreshes have finished and their events
-                have been delivered. Pass `False` to close from code that a refresh
-                or an event handler waits for. Awaited directly by the source,
+            options: With `cancel=True`, cancel running and queued refreshes
+                instead of letting them finish; their callers receive `CANCELLED`.
+                Use `wait=False` to close from code that a refresh or an event
+                handler waits for. By default, accepted work and pending events
+                finish before returning. Awaited directly by the source,
                 operation, fingerprint strategy, or state store of one of this
                 engine's refreshes, `close` never waits.
         """
-        waiting = wait and not awaited_by(self._coordinator)
-        await self._coordinator.close(cancel=cancel, wait=waiting)
+        if not isinstance(options, ShutdownOptions):
+            raise TypeError("options must be ShutdownOptions")
+        waiting = options.wait and not awaited_by(self._coordinator)
+        await self._coordinator.close(cancel=options.cancel, wait=waiting)
         if waiting:
             await self._config.events.drain()
 
@@ -191,4 +199,4 @@ class RefreshEngine:
         traceback: TracebackType | None,
     ) -> None:
         """Close the engine, cancelling active work if the block raised."""
-        await self.close(cancel=exc_type is not None)
+        await self.close(ShutdownOptions(cancel=exc_type is not None))

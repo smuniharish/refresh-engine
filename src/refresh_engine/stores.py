@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
 from types import MappingProxyType
 
 from refresh_engine._internal.states import check_states
-from refresh_engine.contracts import StateStore, StateTransaction
+from refresh_engine.contracts import StateChanges, StateStore, StateTransaction
 from refresh_engine.models import ResourceState
 
 __all__ = ["InMemoryStateStore"]
@@ -43,13 +42,11 @@ class InMemoryStateStore(StateStore):
         """Create a transaction that applies its changes atomically on commit."""
         return _InMemoryTransaction(self)
 
-    def _apply(
-        self, puts: Mapping[str, ResourceState], deletes: AbstractSet[str]
-    ) -> None:
+    def _apply(self, changes: StateChanges) -> None:
         states = dict(self._states)
-        for resource_id in deletes:
+        for resource_id in changes.deletes:
             states.pop(resource_id, None)
-        states.update(puts)
+        states.update(changes.puts)
         self._states = MappingProxyType(states)
 
 
@@ -58,10 +55,7 @@ class _InMemoryTransaction(StateTransaction):
         super().__init__()
         self._store = store
 
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: AbstractSet[str],
-        /,
-    ) -> None:
-        self._store._apply(puts, deletes)
+    async def apply_changes(self, changes: StateChanges, /) -> None:
+        if not isinstance(changes, StateChanges):
+            raise TypeError("changes must be StateChanges")
+        self._store._apply(changes)

@@ -1,4 +1,4 @@
-"""Integration template for refresh-engine 2.0.0.
+"""Integration template for refresh-engine 3.0.0.
 
 Each class implements one extension ABC with its exact abstract signatures.
 Replace the bodies with the application's logic and delete the classes the
@@ -13,13 +13,13 @@ from refresh_engine import (
     DiscoveryResult,
     EventHandler,
     FingerprintStrategy,
+    MetricMeasurement,
     MetricsSink,
-    PlanAction,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshEvent,
     RefreshOperation,
-    RefreshRequest,
+    RefreshOperationContext,
     Resource,
     ResourceFingerprint,
     ResourceSelector,
@@ -46,14 +46,7 @@ class ApplicationSource(ResourceSource):
 class ApplicationOperation(RefreshOperation):
     """Apply one change; an async function or instance with async __call__ works."""
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
         """Apply the planned action to one resource."""
         raise NotImplementedError
 
@@ -89,23 +82,11 @@ class ApplicationSelector(ResourceSelector):
 class ApplicationMetrics(MetricsSink):
     """Write metrics asynchronously."""
 
-    async def increment(
-        self,
-        name: str,
-        value: int = 1,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def increment(self, measurement: MetricMeasurement[int], /) -> None:
         """Add a value to a counter."""
         raise NotImplementedError
 
-    async def observe(
-        self,
-        name: str,
-        value: float,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def observe(self, measurement: MetricMeasurement[float], /) -> None:
         """Record a value in a histogram."""
         raise NotImplementedError
 

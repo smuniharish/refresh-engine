@@ -10,6 +10,7 @@ from refresh_engine import (
     RefreshEngineConfig,
     RefreshRequest,
     RefreshResult,
+    SchedulerConfig,
     TriggerSource,
 )
 
@@ -29,7 +30,9 @@ async def main() -> None:
             return result
 
         scheduler = AsyncScheduler(
-            scheduled_refresh, interval=300, run_immediately=True
+            SchedulerConfig(
+                callback=scheduled_refresh, interval=300, run_immediately=True
+            )
         )
         async with scheduler:
             await asyncio.wait_for(completed.wait(), timeout=5)

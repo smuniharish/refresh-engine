@@ -6,15 +6,14 @@ from common import DictionarySource
 
 from refresh_engine import (
     OverlapPolicy,
-    PlanAction,
     RefreshConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshMode,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
-    Resource,
-    ResourceSnapshot,
+    ShutdownOptions,
 )
 
 
@@ -26,14 +25,7 @@ class SlowDestination(RefreshOperation):
         self.release = asyncio.Event()
         self.writes = 0
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
         self.writes += 1
         self.started.set()
         await self.release.wait()
@@ -90,7 +82,7 @@ async def main() -> None:
     )
     running = asyncio.create_task(engine.refresh(RefreshRequest()))
     await destination.started.wait()
-    await engine.close(cancel=True)
+    await engine.close(ShutdownOptions(cancel=True))
     result = await running
     print(f"{'shutdown:':18}{result.status}, {result.warnings[0]}")
 

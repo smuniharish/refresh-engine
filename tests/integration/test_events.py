@@ -8,6 +8,7 @@ from refresh_engine import (
     AsyncEventPublisher,
     EventKind,
     EventPublisher,
+    EventPublisherConfig,
     InMemoryMetrics,
     MetricsEventHandler,
     RefreshEngine,
@@ -250,7 +251,7 @@ async def test_metrics_handler_counts_refreshes_end_to_end() -> None:
 
 
 async def test_fast_operations_yield_so_a_small_queue_never_drops_events() -> None:
-    events = AsyncEventPublisher(capacity=512)
+    events = AsyncEventPublisher(EventPublisherConfig(capacity=512))
     recorder = EventRecorder()
     events.subscribe(recorder)
     source = FakeSource(

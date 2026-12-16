@@ -302,7 +302,7 @@ class RunContext:
             if self.planned
             else 0
         )
-        completed_at = utc_now()
+        completed_at = max(self.started_at, utc_now())
         return RefreshResult(
             refresh_id=self.ticket.refresh_id,
             request=self.request,

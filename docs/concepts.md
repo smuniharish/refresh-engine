@@ -108,6 +108,18 @@ See [Refresh modes and targeting](guides/refresh-modes.md).
 
 ## Results, statuses, and issues
 
+Results validate their invariants at construction. The timestamps must be
+timezone-aware and ordered, durations must be finite and non-negative, and
+counts must be non-negative integers. The number of successful execution records
+equals `refreshed_count`; `failed_count` is derived from `errors`. A failed
+execution has a matching issue in the refresh's errors and may have zero attempts
+if it never started.
+
+`SUCCESS` and `SKIPPED` have no errors; `SKIPPED` records no work. `PARTIAL` and
+`FAILED` have at least one error. A failed or cancelled run can retain completed
+executions and incomplete change counts. Warnings are non-fatal and are separate
+from errors. Result collections are immutable snapshots.
+
 Every refresh returns a [`RefreshResult`](api/models.md#refresh_engine.RefreshResult) with counts,
 timings, per-operation outcomes, warnings, and issues. Failures are reported in the
 result instead of being raised, each as a

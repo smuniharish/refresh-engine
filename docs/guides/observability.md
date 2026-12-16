@@ -80,7 +80,7 @@ or break a refresh:
   `engine.close()` drains automatically. Awaited directly by a handler, `drain()`
   returns immediately, so a handler may await `engine.close()`. Awaiting them through
   another task, for example with `asyncio.gather`, would wait for the handler
-  itself; use `engine.close(wait=False)` there;
+  itself; use `engine.close(ShutdownOptions(wait=False))` there;
 - without subscribers, the engine does not even build events;
 - unsubscribing stops delivery of new events, but a handler that received the start
   of a refresh or resource still receives the event that closes it, even if it
@@ -93,7 +93,9 @@ The queue of undelivered events is bounded, so a slow handler can neither block 
 refresh nor grow memory without limit:
 
 ```python
-events = AsyncEventPublisher(capacity=100_000)  # the default
+from refresh_engine import AsyncEventPublisher, EventPublisherConfig
+
+events = AsyncEventPublisher(EventPublisherConfig(capacity=100_000))  # the default
 ```
 
 - While `capacity` events are waiting, newly published events are dropped; the
@@ -231,21 +233,26 @@ counters and observations on any [`MetricsSink`](../api/contracts.md#refresh_eng
 | `refresh_engine.scheduler.failures` | counter | — |
 
 A custom sink subclasses [`MetricsSink`](../api/contracts.md#refresh_engine.MetricsSink) and implements
-asynchronous `increment()` and `observe()` methods. For example, the optional
+asynchronous `increment()` and `observe()` methods, each accepting one
+[`MetricMeasurement`](../api/contracts.md#refresh_engine.MetricMeasurement).
+An in-memory series is identified by its name and string attribute pairs, independent
+of attribute order. Snapshot labels escape backslashes, braces, commas, and equals
+signs so different series remain distinct. The optional
 OpenTelemetry integration provides an event handler that records metrics and spans:
 import `OpenTelemetryEventHandler` from `refresh_engine.otel`.
 
 ```python
 from opentelemetry import metrics, trace
 from refresh_engine import AsyncEventPublisher, RefreshEngine, RefreshEngineConfig
-
-# OpenTelemetryEventHandler is provided by refresh_engine.otel.
+from refresh_engine.otel import OpenTelemetryEventHandler, TelemetryConfig
 
 events = AsyncEventPublisher()
 events.subscribe(
     OpenTelemetryEventHandler(
-        tracer=trace.get_tracer("refresh_engine"),
-        meter=metrics.get_meter("refresh_engine"),
+        TelemetryConfig(
+            tracer=trace.get_tracer("refresh_engine"),
+            meter=metrics.get_meter("refresh_engine"),
+        )
     )
 )
 engine = RefreshEngine(

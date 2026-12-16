@@ -14,11 +14,11 @@ import asyncio
 
 from refresh_engine import (
     DiscoveryResult,
-    PlanAction,
     RefreshConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
     RefreshStatus,
     Resource,
@@ -45,20 +45,14 @@ class FakeDestination(RefreshOperation):
         self.rows: dict[str, str] = {}
         self.broken: set[str] = set()
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
-        if resource.resource_id in self.broken:
+    async def __call__(self, context: RefreshOperationContext, /) -> None:
+        resource_id = context.resource.resource_id
+        if resource_id in self.broken:
             raise ConnectionError("unavailable")
-        if snapshot is None:
-            self.rows.pop(resource.resource_id, None)
+        if context.snapshot is None:
+            self.rows.pop(resource_id, None)
         else:
-            self.rows[resource.resource_id] = snapshot.content
+            self.rows[resource_id] = context.snapshot.content
 
 
 async def test_a_failed_write_is_retried_by_the_next_refresh() -> None:

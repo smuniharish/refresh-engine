@@ -19,6 +19,7 @@ from refresh_engine import (
     RefreshEngine,
     RefreshEngineConfig,
     RefreshMode,
+    RefreshOperationContext,
     RefreshOperationLike,
     RefreshRequest,
     Resource,
@@ -166,17 +167,17 @@ def test_engine_rejects_components_that_violate_their_contract(
 async def test_engine_awaits_async_operations(kind: str) -> None:
     calls: list[str] = []
 
-    async def operation(resource: Resource, *args: object) -> None:
-        calls.append(resource.resource_id)
+    async def operation(context: RefreshOperationContext) -> None:
+        calls.append(context.resource.resource_id)
 
     class Destination:
-        async def __call__(self, resource: Resource, *args: object) -> None:
-            await operation(resource, *args)
+        async def __call__(self, context: RefreshOperationContext) -> None:
+            await operation(context)
 
     @markcoroutinefunction
     @wraps(operation)
-    def wrapped(resource: Resource, *args: object) -> Coroutine[Any, Any, None]:
-        return operation(resource, *args)
+    def wrapped(context: RefreshOperationContext) -> Coroutine[Any, Any, None]:
+        return operation(context)
 
     destination = Destination()
     operations: dict[str, RefreshOperationLike] = {

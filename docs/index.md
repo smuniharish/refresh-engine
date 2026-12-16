@@ -70,6 +70,7 @@ from refresh_engine import (
     PlanAction,
     RefreshEngine,
     RefreshEngineConfig,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -90,17 +91,12 @@ class InventorySource(ResourceSource):
         )
 
 
-async def update_index(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-    /,
-) -> None:
-    if action is PlanAction.DELETE:
-        SEARCH_INDEX.pop(resource.resource_id, None)
-    elif snapshot is not None:
-        SEARCH_INDEX[resource.resource_id] = snapshot.content
+async def update_index(context: RefreshOperationContext, /) -> None:
+    resource_id = context.resource.resource_id
+    if context.action is PlanAction.DELETE:
+        SEARCH_INDEX.pop(resource_id, None)
+    elif context.snapshot is not None:
+        SEARCH_INDEX[resource_id] = context.snapshot.content
 
 
 async def main() -> None:

@@ -5,15 +5,13 @@ import asyncio
 from common import DictionarySource
 
 from refresh_engine import (
-    PlanAction,
     RefreshConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshMode,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
-    Resource,
-    ResourceSnapshot,
 )
 
 
@@ -24,14 +22,9 @@ class Publisher(RefreshOperation):
         self.calls: list[str] = []
         self.broken: set[str] = set()
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
+        action = operation_context.action
         self.calls.append(f"{action.value} {resource.resource_id}")
         if resource.resource_id in self.broken:
             raise ConnectionError("destination unavailable")

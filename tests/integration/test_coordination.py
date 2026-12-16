@@ -10,17 +10,18 @@ from refresh_engine import (
     EngineClosedError,
     EventKind,
     OverlapPolicy,
-    PlanAction,
     RefreshConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshMode,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
     RefreshResult,
     RefreshStatus,
     Resource,
     ResourceSnapshot,
+    ShutdownOptions,
     TriggerSource,
 )
 from tests.support import EventRecorder, FakeSource, RecordingOperation
@@ -37,14 +38,8 @@ class Gate(RefreshOperation):
         self.active = 0
         self.peak = 0
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
         self.calls.append(resource.resource_id)
         self.active += 1
         self.peak = max(self.peak, self.active)
@@ -335,13 +330,7 @@ async def test_one_of_two_active_callers_leaving_keeps_the_refresh_running() -> 
     started: list[asyncio.Event] = [asyncio.Event(), asyncio.Event()]
     cancelled = False
 
-    async def turnstile(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def turnstile(operation_context: RefreshOperationContext, /) -> None:
         nonlocal cancelled
         started[0 if not started[0].is_set() else 1].set()
         try:
@@ -408,11 +397,29 @@ async def test_close_with_cancel_returns_cancelled_results() -> None:
     await wait_for(gate.started)
     second = asyncio.create_task(engine.refresh(RefreshRequest(mode=RefreshMode.FULL)))
     await asyncio.sleep(0)
-    await engine.close(cancel=True)
+    await engine.close(ShutdownOptions(cancel=True))
     reason = "the refresh was cancelled because the engine is closing"
     for result in (await first, await second):
         assert result.status is RefreshStatus.CANCELLED
         assert result.warnings == (reason,)
+
+
+async def test_invalid_close_options_do_not_change_active_engine_state() -> None:
+    gate = Gate()
+    engine = RefreshEngine(
+        RefreshEngineConfig(source=FakeSource({"a": 1}), operation=gate)
+    )
+    running = asyncio.create_task(engine.refresh(RefreshRequest()))
+    try:
+        await wait_for(gate.started)
+        with pytest.raises(TypeError, match="options must be ShutdownOptions"):
+            await engine.close(cast(Any, {"cancel": True}))
+        assert not engine.closed
+        assert not running.done()
+    finally:
+        gate.release.set()
+        await engine.close(ShutdownOptions(cancel=False, wait=True))
+    assert (await running).status is RefreshStatus.SUCCESS
 
 
 async def test_close_is_idempotent_and_closing_an_idle_engine_is_immediate() -> None:

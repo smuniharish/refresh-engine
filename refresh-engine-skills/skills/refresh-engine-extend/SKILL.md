@@ -8,16 +8,16 @@ description: >-
   refresh-engine for ordinary application integration and async submission.
 license: Apache-2.0
 compatibility: >-
-  Python 3.12 or newer with refresh-engine 2.0.0 installed. OpenTelemetry
+  Python 3.12 or newer with refresh-engine 3.0.0 installed. OpenTelemetry
   integration is optional through refresh-engine[otel].
 metadata:
-  version: "2.0.0"
+  version: "3.0.0"
   documentation: "https://refresh-engine.readthedocs.io/"
 ---
 
 # Extending refresh-engine
 
-This skill covers the extension surface of refresh-engine 2.0.0. Every
+This skill covers the extension surface of refresh-engine 3.0.0. Every
 extension point is an abstract base class; the
 [extension template](./assets/extension_template.py) implements each one with its
 exact abstract signatures.
@@ -37,8 +37,9 @@ exact abstract signatures.
 2. Use an async function, bound async method, or instance with an async `__call__`
    for an operation or event handler when that is sufficient. Other extension
    objects subclass their ABC.
-3. Await `StateStore.transaction()`; implement `MetricsSink` writes and event
-   handlers asynchronously.
+3. Give operations one `RefreshOperationContext`, metric writes one
+   `MetricMeasurement`, and event handlers one `RefreshEvent`. Await
+   `StateStore.transaction()`.
 4. For a state backend, use `refresh_engine.testing.StateStoreContract` as the
    reusable contract.
 5. Run the relevant project tests and validate the sample syntax with

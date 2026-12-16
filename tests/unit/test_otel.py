@@ -5,8 +5,16 @@ from __future__ import annotations
 import asyncio
 import gc
 from datetime import UTC, datetime
+from typing import Any, cast
 
 import pytest
+
+from refresh_engine import (
+    EventPublisherConfig,
+    MetricMeasurement,
+    RefreshOperationContext,
+    ShutdownOptions,
+)
 
 try:
     from opentelemetry.trace import StatusCode
@@ -15,7 +23,6 @@ try:
         AsyncEventPublisher,
         DiscoveryResult,
         EventKind,
-        PlanAction,
         RefreshConfig,
         RefreshEngine,
         RefreshEngineConfig,
@@ -28,7 +35,11 @@ try:
         TimeoutConfig,
     )
     from refresh_engine._internal.values import Lifecycle
-    from refresh_engine.otel import OpenTelemetryEventHandler, OpenTelemetryMetricsSink
+    from refresh_engine.otel import (
+        OpenTelemetryEventHandler,
+        OpenTelemetryMetricsSink,
+        TelemetryConfig,
+    )
     from tests.support import EventRecorder
     from tests.support_otel import (
         Measurement,
@@ -47,14 +58,29 @@ TIMESTAMP = datetime(2025, 1, 1, tzinfo=UTC)
 TIMESTAMP_NS = int(TIMESTAMP.timestamp() * 1_000_000_000)
 
 
+def test_telemetry_rejects_invalid_instruments_and_config() -> None:
+    with pytest.raises(TypeError, match="OpenTelemetry Tracer"):
+        TelemetryConfig(tracer=cast(Any, object()), meter=RecordingMeter())
+    with pytest.raises(TypeError, match="OpenTelemetry Meter"):
+        TelemetryConfig(tracer=RecordingTracer(), meter=cast(Any, object()))
+    with pytest.raises(TypeError, match="config must be a TelemetryConfig"):
+        OpenTelemetryEventHandler(cast(Any, RecordingTracer()))
+
+
 async def test_metrics_sink_reuses_instruments_and_exports_attributes() -> None:
     meter = RecordingMeter()
     sink = OpenTelemetryMetricsSink(meter)
 
-    await sink.increment("refresh.count")
-    await sink.increment("refresh.count", 2, {"mode": "full"})
-    await sink.observe("refresh.duration", 1.25)
-    await sink.observe("refresh.duration", 2.5, {"mode": "full"})
+    await sink.increment(MetricMeasurement(name="refresh.count", value=1))
+    await sink.increment(
+        MetricMeasurement(name="refresh.count", value=2, attributes={"mode": "full"})
+    )
+    await sink.observe(MetricMeasurement(name="refresh.duration", value=1.25))
+    await sink.observe(
+        MetricMeasurement(
+            name="refresh.duration", value=2.5, attributes={"mode": "full"}
+        )
+    )
 
     assert meter.created == {
         ("counter", "refresh.count"): 1,
@@ -75,12 +101,12 @@ async def test_metrics_sink_propagates_meter_failures() -> None:
     meter.error = RuntimeError("metrics backend down")
 
     with pytest.raises(RuntimeError, match="metrics backend down"):
-        await sink.increment("refresh.count")
+        await sink.increment(MetricMeasurement(name="refresh.count", value=1))
     with pytest.raises(RuntimeError, match="metrics backend down"):
-        await sink.observe("refresh.duration", 1.0)
+        await sink.observe(MetricMeasurement(name="refresh.duration", value=1.0))
 
     meter.error = None
-    await sink.increment("refresh.count")
+    await sink.increment(MetricMeasurement(name="refresh.count", value=1))
     assert meter.created == {("counter", "refresh.count"): 1}
     assert meter.values("refresh.count") == [1]
 
@@ -88,7 +114,9 @@ async def test_metrics_sink_propagates_meter_failures() -> None:
 async def test_event_handler_exports_parented_spans_and_metrics() -> None:
     tracer = RecordingTracer()
     meter = RecordingMeter()
-    handler = OpenTelemetryEventHandler(tracer, meter, prefix="test.refresh")
+    handler = OpenTelemetryEventHandler(
+        TelemetryConfig(tracer=tracer, meter=meter, prefix="test.refresh")
+    )
 
     await handler(
         RefreshEvent(
@@ -179,7 +207,7 @@ async def test_event_handler_exports_parented_spans_and_metrics() -> None:
 async def test_event_handler_records_identifiers_when_enabled() -> None:
     tracer = RecordingTracer()
     handler = OpenTelemetryEventHandler(
-        tracer, RecordingMeter(), record_identifiers=True
+        TelemetryConfig(tracer=tracer, meter=RecordingMeter(), record_identifiers=True)
     )
 
     for event in (
@@ -231,7 +259,9 @@ async def test_event_handler_sets_failure_and_skipped_status(
     expected_status: StatusCode,
 ) -> None:
     tracer = RecordingTracer()
-    handler = OpenTelemetryEventHandler(tracer, RecordingMeter())
+    handler = OpenTelemetryEventHandler(
+        TelemetryConfig(tracer=tracer, meter=RecordingMeter())
+    )
 
     await handler(RefreshEvent(EventKind.REFRESH_STARTED, refresh_id="refresh-2"))
     await handler(
@@ -282,7 +312,9 @@ async def test_event_handler_sets_failure_and_skipped_status(
 
 async def test_event_handler_covers_cancelled_and_unmatched_events() -> None:
     tracer = RecordingTracer()
-    handler = OpenTelemetryEventHandler(tracer, RecordingMeter())
+    handler = OpenTelemetryEventHandler(
+        TelemetryConfig(tracer=tracer, meter=RecordingMeter())
+    )
 
     await handler(RefreshEvent(EventKind.REFRESH_STARTED))
     await handler(RefreshEvent(EventKind.DISCOVERY_STARTED))
@@ -323,7 +355,11 @@ def telemetry(
 ) -> tuple[RecordingTracer, RecordingMeter, OpenTelemetryEventHandler]:
     tracer = RecordingTracer(*hooks)
     meter = RecordingMeter()
-    return tracer, meter, OpenTelemetryEventHandler(tracer, meter)
+    return (
+        tracer,
+        meter,
+        OpenTelemetryEventHandler(TelemetryConfig(tracer=tracer, meter=meter)),
+    )
 
 
 def tracked(handler: OpenTelemetryEventHandler) -> tuple[int, int]:
@@ -542,12 +578,7 @@ class Blocking(ResourceSource):
         return ResourceSnapshot(resource.resource_id, content=resource.resource_id)
 
 
-async def hang(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-) -> None:
+async def hang(operation_context: RefreshOperationContext, /) -> None:
     await asyncio.Event().wait()
 
 
@@ -592,7 +623,7 @@ async def test_engine_cancellation_leaves_no_open_resource_spans() -> None:
 
     task = asyncio.create_task(engine.refresh(RefreshRequest()))
     await running.wait()
-    await engine.close(cancel=True)
+    await engine.close(ShutdownOptions(cancel=True))
     result = await task
 
     assert result.status is RefreshStatus.CANCELLED
@@ -824,12 +855,8 @@ async def test_unsubscribing_mid_refresh_still_ends_every_started_span() -> None
     events = AsyncEventPublisher()
     events.subscribe(handler)
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
         await events.drain()
         if resource.resource_id == "1":
             events.unsubscribe(handler)
@@ -869,7 +896,7 @@ async def test_saturated_concurrent_refreshes_leave_no_orphaned_spans(
 ) -> None:
     monkeypatch.setattr(AsyncEventPublisher, "BOUNDARY_RESERVE", 2)
     ledger, _, handler = ledger_telemetry()
-    events = AsyncEventPublisher(capacity=64)
+    events = AsyncEventPublisher(EventPublisherConfig(capacity=64))
     release = asyncio.Event()
     blocked = asyncio.Event()
 
@@ -884,12 +911,9 @@ async def test_saturated_concurrent_refreshes_leave_no_orphaned_spans(
     events.subscribe(recorder)
     hanging = asyncio.Event()
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
+        request = operation_context.request
         mode = request.metadata["mode"]
         if mode == "fail" and resource.resource_id == "1":
             raise RuntimeError("boom")
@@ -915,7 +939,7 @@ async def test_saturated_concurrent_refreshes_leave_no_orphaned_spans(
     await blocked.wait()
     for item, mode in zip(engines, modes, strict=True):
         if mode == "hang":
-            await item.close(cancel=True, wait=False)
+            await item.close(ShutdownOptions(cancel=True, wait=False))
     results = await asyncio.gather(*tasks)
     assert events.dropped > 0
     assert {result.status for result in results} == {

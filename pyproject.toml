@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "refresh-engine"
-version = "2.0.0"
+version = "3.0.0"
 description = "Asyncio-first, domain-neutral change detection and dependency-aware refresh orchestration for Python."
 readme = "README.md"
 requires-python = ">=3.12"

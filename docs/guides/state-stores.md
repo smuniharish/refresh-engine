@@ -42,13 +42,12 @@ To keep state across restarts, implement
 is to subclass [`StateStore`](../api/contracts.md#refresh_engine.StateStore) and
 [`StateTransaction`](../api/contracts.md#refresh_engine.StateTransaction). The transaction base
 class stages `put` and `delete` calls in memory and hands them to a single method,
-`apply_changes`, which you implement atomically:
+`apply_changes`, which receives one immutable
+[`StateChanges`](../api/contracts.md#refresh_engine.StateChanges) batch:
 
 ```python
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
-
-from refresh_engine import ResourceState, StateStore, StateTransaction
+from refresh_engine import ResourceState, StateChanges, StateStore, StateTransaction
 
 
 class DatabaseStore(StateStore):
@@ -67,15 +66,10 @@ class DatabaseTransaction(StateTransaction):
         super().__init__()
         self.database = database
 
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: AbstractSet[str],
-        /,
-    ) -> None:
+    async def apply_changes(self, changes: StateChanges, /) -> None:
         async with self.database.transaction():
-            await self.database.delete_states(deletes)
-            await self.database.upsert_states(puts.values())
+            await self.database.delete_states(changes.deletes)
+            await self.database.upsert_states(changes.puts.values())
 ```
 
 Rules for a correct store:

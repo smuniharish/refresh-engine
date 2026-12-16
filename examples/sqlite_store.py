@@ -11,7 +11,6 @@ import asyncio
 import json
 import sqlite3
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -19,6 +18,7 @@ from types import MappingProxyType
 from refresh_engine import (
     ResourceFingerprint,
     ResourceState,
+    StateChanges,
     StateStore,
     StateStoreError,
     StateTransaction,
@@ -114,15 +114,10 @@ class SQLiteTransaction(StateTransaction):
         super().__init__()
         self.store = store
 
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: AbstractSet[str],
-        /,
-    ) -> None:
-        rows = [to_row(state) for state in puts.values()]
+    async def apply_changes(self, changes: StateChanges, /) -> None:
+        rows = [to_row(state) for state in changes.puts.values()]
         try:
-            await asyncio.to_thread(self._apply, rows, sorted(deletes))
+            await asyncio.to_thread(self._apply, rows, sorted(changes.deletes))
         except sqlite3.Error as error:
             raise StateStoreError(f"cannot commit state: {error}") from error
 

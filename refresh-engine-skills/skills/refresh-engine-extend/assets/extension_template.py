@@ -1,4 +1,4 @@
-"""Custom integration template for refresh-engine 2.0.0.
+"""Custom integration template for refresh-engine 3.0.0.
 
 Each class implements one extension ABC with its exact abstract signatures.
 Replace the bodies with the integration's logic.
@@ -6,7 +6,7 @@ Replace the bodies with the integration's logic.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Set
+from collections.abc import Mapping
 
 from refresh_engine import (
     DiscoveryResult,
@@ -14,17 +14,18 @@ from refresh_engine import (
     EventHandlerLike,
     EventPublisher,
     FingerprintStrategy,
+    MetricMeasurement,
     MetricsSink,
-    PlanAction,
     RefreshEvent,
     RefreshOperation,
-    RefreshRequest,
+    RefreshOperationContext,
     Resource,
     ResourceFingerprint,
     ResourceSelector,
     ResourceSnapshot,
     ResourceSource,
     ResourceState,
+    StateChanges,
     StateStore,
     StateTransaction,
 )
@@ -65,12 +66,7 @@ class CustomStore(StateStore):
 class CustomTransaction(StateTransaction):
     """Apply all puts and deletes of one refresh atomically."""
 
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: Set[str],
-        /,
-    ) -> None:
+    async def apply_changes(self, changes: StateChanges, /) -> None:
         """Write all puts and deletes atomically."""
         raise NotImplementedError
 
@@ -86,23 +82,11 @@ class CustomSelector(ResourceSelector):
 class CustomMetrics(MetricsSink):
     """Write metrics asynchronously."""
 
-    async def increment(
-        self,
-        name: str,
-        value: int = 1,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def increment(self, measurement: MetricMeasurement[int], /) -> None:
         """Add a value to a counter."""
         raise NotImplementedError
 
-    async def observe(
-        self,
-        name: str,
-        value: float,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def observe(self, measurement: MetricMeasurement[float], /) -> None:
         """Record a value in a histogram."""
         raise NotImplementedError
 
@@ -138,13 +122,6 @@ class CustomHandler(EventHandler):
 class CustomOperation(RefreshOperation):
     """Operation object; async functions and async __call__ instances also work."""
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
         """Apply the planned action to one resource."""
         raise NotImplementedError

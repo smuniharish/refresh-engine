@@ -6,14 +6,12 @@ from common import DictionarySource
 
 from refresh_engine import (
     FailurePolicy,
-    PlanAction,
     RefreshConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
-    Resource,
-    ResourceSnapshot,
     RetryConfig,
     TimeoutConfig,
 )
@@ -27,14 +25,8 @@ class FlakyDestination(RefreshOperation):
         self.flaky = flaky
         self.attempts: dict[str, int] = {}
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
         resource_id = resource.resource_id
         attempt = self.attempts.get(resource_id, 0) + 1
         self.attempts[resource_id] = attempt

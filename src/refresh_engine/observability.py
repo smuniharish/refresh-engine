@@ -22,8 +22,12 @@ from refresh_engine._internal.redaction import (
 )
 from refresh_engine._internal.redaction import redact_fields, withheld
 from refresh_engine._internal.redaction import redact_text as _redact_text
-from refresh_engine._internal.values import require_id, strict_bool
-from refresh_engine.contracts import MetricsSink
+from refresh_engine._internal.values import nonnegative_int, require_id, strict_bool
+from refresh_engine.contracts import (
+    MetricMeasurement,
+    MetricsSink,
+    _require_measurement,
+)
 from refresh_engine.errors import ConfigurationError
 from refresh_engine.events import EventHandler, EventKind, RefreshEvent
 
@@ -263,9 +267,15 @@ class MetricsEventHandler(EventHandler):
             status = str(values.get("status"))
             mode = str(values.get("mode"))
             await self._sink.increment(
-                f"{prefix}.refreshes",
-                1,
-                {"status": status, "mode": mode, "trigger": str(values.get("trigger"))},
+                MetricMeasurement(
+                    name=f"{prefix}.refreshes",
+                    value=1,
+                    attributes={
+                        "status": status,
+                        "mode": mode,
+                        "trigger": str(values.get("trigger")),
+                    },
+                )
             )
             await self._observe(
                 f"{prefix}.refresh.duration",
@@ -277,7 +287,11 @@ class MetricsEventHandler(EventHandler):
                 count = values.get(change)
                 if isinstance(count, int) and count > 0:
                     await self._sink.increment(
-                        f"{prefix}.resources.detected", count, {"change": change}
+                        MetricMeasurement(
+                            name=f"{prefix}.resources.detected",
+                            value=count,
+                            attributes={"change": change},
+                        )
                     )
         elif kind in (
             EventKind.RESOURCE_REFRESH_COMPLETED,
@@ -290,75 +304,97 @@ class MetricsEventHandler(EventHandler):
                 EventKind.RESOURCE_REFRESH_SKIPPED: "skipped",
             }[kind]
             attributes = {"action": str(values.get("action")), "outcome": outcome}
-            await self._sink.increment(f"{prefix}.operations", 1, attributes)
+            await self._sink.increment(
+                MetricMeasurement(
+                    name=f"{prefix}.operations", value=1, attributes=attributes
+                )
+            )
             await self._observe(
                 f"{prefix}.operation.duration", values.get("duration"), attributes
             )
         elif kind is EventKind.RESOURCE_SNAPSHOT_FAILED:
             await self._sink.increment(
-                f"{prefix}.snapshot.failures", 1, {"phase": str(values.get("phase"))}
+                MetricMeasurement(
+                    name=f"{prefix}.snapshot.failures",
+                    value=1,
+                    attributes={"phase": str(values.get("phase"))},
+                )
             )
         elif kind is EventKind.SCHEDULER_RUN_FAILED:
-            await self._sink.increment(f"{prefix}.scheduler.failures", 1, None)
+            await self._sink.increment(
+                MetricMeasurement(name=f"{prefix}.scheduler.failures", value=1)
+            )
 
     async def _observe(
         self, name: str, value: object, attributes: Mapping[str, str]
     ) -> None:
         if isinstance(value, int | float) and not isinstance(value, bool):
-            await self._sink.observe(name, float(value), attributes)
+            await self._sink.observe(
+                MetricMeasurement(name=name, value=float(value), attributes=attributes)
+            )
+
+
+type _SeriesKey = tuple[str, tuple[tuple[str, str], ...]]
+_LABEL_ESCAPES: Final = str.maketrans({char: f"\\{char}" for char in "\\{},="})
 
 
 class InMemoryMetrics(MetricsSink):
     """Thread-safe in-memory metric sink for tests and small deployments.
 
-    Metrics are keyed by name and attributes, formatted as
-    `name{key=value,...}` with attributes sorted by key.
+    Series are identified by their name and sorted attributes. Snapshot keys are
+    displayed as `name{key=value,...}`; backslashes, braces, commas, and equals
+    signs within names, keys, or values are escaped with a backslash.
     """
 
     def __init__(self) -> None:
         """Create an empty sink."""
-        self._counters: defaultdict[str, int] = defaultdict(int)
-        self._observations: defaultdict[str, list[float]] = defaultdict(list)
+        self._counters: defaultdict[_SeriesKey, int] = defaultdict(int)
+        self._observations: defaultdict[_SeriesKey, list[float]] = defaultdict(list)
         self._lock = threading.Lock()
 
-    async def increment(
-        self,
-        name: str,
-        value: int = 1,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
-        """Add `value` to the counter `name`."""
-        key = self._key(name, attributes)
+    async def increment(self, measurement: MetricMeasurement[int], /) -> None:
+        """Add a non-negative integer measurement to a counter."""
+        _require_measurement(measurement)
+        value = nonnegative_int(measurement.value, "value")
+        key = self._key(measurement)
         with self._lock:
             self._counters[key] += value
 
-    async def observe(
-        self,
-        name: str,
-        value: float,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
-        """Record one observation of `value` for the metric `name`."""
-        key = self._key(name, attributes)
+    async def observe(self, measurement: MetricMeasurement[float], /) -> None:
+        """Record a numeric observation."""
+        _require_measurement(measurement)
+        key = self._key(measurement)
         with self._lock:
-            self._observations[key].append(value)
+            self._observations[key].append(measurement.value)
 
     def snapshot(
         self,
     ) -> tuple[Mapping[str, int], Mapping[str, tuple[float, ...]]]:
         """Return immutable copies of the counters and observations."""
         with self._lock:
-            counters = MappingProxyType(dict(self._counters))
+            counters = MappingProxyType(
+                {self._display(key): value for key, value in self._counters.items()}
+            )
             observations = MappingProxyType(
-                {key: tuple(values) for key, values in self._observations.items()}
+                {
+                    self._display(key): tuple(values)
+                    for key, values in self._observations.items()
+                }
             )
         return counters, observations
 
     @staticmethod
-    def _key(name: str, attributes: Mapping[str, str] | None) -> str:
+    def _key[Value: (int, float)](measurement: MetricMeasurement[Value]) -> _SeriesKey:
+        return measurement.name, tuple(sorted(measurement.attributes.items()))
+
+    @staticmethod
+    def _display(key: _SeriesKey) -> str:
+        name, attributes = key
+        name = name.translate(_LABEL_ESCAPES)
         if not attributes:
             return name
-        labels = ",".join(f"{key}={attributes[key]}" for key in sorted(attributes))
+        labels = ",".join(
+            f"{label.translate(_LABEL_ESCAPES)}={value.translate(_LABEL_ESCAPES)}"
+            for label, value in attributes
+        )
         return f"{name}{{{labels}}}"

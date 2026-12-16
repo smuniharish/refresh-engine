@@ -27,6 +27,7 @@ from refresh_engine import (
     RefreshEngineConfig,
     RefreshEvent,
     RefreshMode,
+    RefreshOperationContext,
     RefreshPhase,
     RefreshRequest,
     RefreshStatus,
@@ -35,6 +36,7 @@ from refresh_engine import (
     ResourceSnapshot,
     ResourceState,
     RetryConfig,
+    StateChanges,
     StateStore,
     StateStoreError,
     StateTransaction,
@@ -56,12 +58,7 @@ class FailingCommitStore(InMemoryStateStore):
         store = self
 
         class Transaction(StateTransaction):
-            async def apply_changes(
-                self,
-                puts: Mapping[str, ResourceState],
-                deletes: Any,
-                /,
-            ) -> None:
+            async def apply_changes(self, changes: StateChanges, /) -> None:
                 raise StateStoreError("disk full")
 
             async def rollback(self) -> None:
@@ -86,12 +83,7 @@ class TransactionAcquisitionFailureStore(InMemoryStateStore):
 class CancelledRollbackStore(InMemoryStateStore):
     async def transaction(self) -> StateTransaction:
         class Transaction(StateTransaction):
-            async def apply_changes(
-                self,
-                puts: Mapping[str, ResourceState],
-                deletes: Any,
-                /,
-            ) -> None:
+            async def apply_changes(self, changes: StateChanges, /) -> None:
                 raise StateStoreError("commit failed")
 
             async def rollback(self) -> None:
@@ -467,13 +459,7 @@ async def test_custom_retry_policy_preserves_base_exception() -> None:
     class OperationAbort(BaseException):
         pass
 
-    async def abort(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: Any,
-        /,
-    ) -> None:
+    async def abort(operation_context: RefreshOperationContext, /) -> None:
         raise OperationAbort("stop")
 
     policy = AsyncRetrying(
@@ -580,13 +566,8 @@ async def test_fail_fast_lets_in_flight_operations_finish_without_committing() -
     started: list[str] = []
     finished: list[str] = []
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: object,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
         resource_id = resource.resource_id
         started.append(resource_id)
         if resource_id == "r2":
@@ -660,13 +641,8 @@ async def test_fail_fast_with_a_dependency_cycle_runs_nothing() -> None:
 async def test_overall_timeout_fails_the_refresh_but_keeps_completed_work() -> None:
     source = FakeSource({"fast": 1, "slow": 2})
 
-    async def operation(
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: object,
-        /,
-    ) -> None:
+    async def operation(operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
         if resource.resource_id == "slow":
             await asyncio.sleep(10)
 
@@ -755,12 +731,7 @@ async def test_cancelled_rollback_during_commit_cancellation_is_logged(
     class Store(InMemoryStateStore):
         async def transaction(self) -> StateTransaction:
             class Transaction(StateTransaction):
-                async def apply_changes(
-                    self,
-                    puts: Mapping[str, ResourceState],
-                    deletes: Any,
-                    /,
-                ) -> None:
+                async def apply_changes(self, changes: StateChanges, /) -> None:
                     committing.set()
                     await asyncio.Event().wait()
 
@@ -1000,9 +971,7 @@ async def test_cancellation_during_commit_rolls_back_and_propagates() -> None:
     class SlowStore(InMemoryStateStore):
         async def transaction(self) -> StateTransaction:
             class Transaction(StateTransaction):
-                async def apply_changes(
-                    self, puts: Mapping[str, ResourceState], deletes: Any, /
-                ) -> None:
+                async def apply_changes(self, changes: StateChanges, /) -> None:
                     committing.set()
                     await asyncio.Event().wait()
 

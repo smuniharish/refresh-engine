@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterable, Iterable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import KW_ONLY, dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum, auto
 from typing import Any
 
@@ -18,6 +18,7 @@ from tenacity import AsyncRetrying
 from refresh_engine._internal.values import (
     freeze_mapping,
     id_set,
+    nonnegative_int,
     number,
     optional_text,
     optional_timeout,
@@ -38,6 +39,7 @@ __all__ = [
     "RefreshConfig",
     "RefreshIssue",
     "RefreshMode",
+    "RefreshOperationContext",
     "RefreshPhase",
     "RefreshRequest",
     "RefreshResult",
@@ -48,6 +50,7 @@ __all__ = [
     "ResourceSnapshot",
     "ResourceState",
     "RetryConfig",
+    "ShutdownOptions",
     "TimeoutConfig",
     "TriggerSource",
 ]
@@ -78,6 +81,12 @@ def _result_tuple[T](
     if not all(isinstance(item, item_type) for item in items):
         raise ConfigurationError(f"{name} must contain only {item_type.__name__} items")
     return items
+
+
+def _aware_timestamp(value: datetime, name: str) -> datetime:
+    if not isinstance(value, datetime) or value.utcoffset() is None:
+        raise ConfigurationError(f"{name} must be a timezone-aware datetime")
+    return value.astimezone(UTC)
 
 
 class RefreshMode(StrEnum):
@@ -430,6 +439,62 @@ class RefreshRequest:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class RefreshOperationContext:
+    """Input passed to an operation on each attempt.
+
+    Attributes:
+        resource: Resource being refreshed or deleted.
+        snapshot: Current snapshot for a refresh; `None` for a deletion.
+        action: Planned operation.
+        request: Request that caused the operation.
+    """
+
+    resource: Resource
+    snapshot: ResourceSnapshot | None
+    action: PlanAction
+    request: RefreshRequest
+
+    def __post_init__(self) -> None:
+        """Validate the operation inputs and their relationship."""
+        if not isinstance(self.resource, Resource):
+            raise ConfigurationError("resource must be a Resource")
+        if not isinstance(self.request, RefreshRequest):
+            raise ConfigurationError("request must be a RefreshRequest")
+        action = _enum(PlanAction, self.action, "action")
+        object.__setattr__(self, "action", action)
+        if action is PlanAction.DELETE:
+            if self.snapshot is not None:
+                raise ConfigurationError("snapshot must be None for a deletion")
+        elif not isinstance(self.snapshot, ResourceSnapshot):
+            raise ConfigurationError(
+                "snapshot must be a ResourceSnapshot for a refresh"
+            )
+        elif self.snapshot.resource_id != self.resource.resource_id:
+            raise ConfigurationError("snapshot and resource must have the same ID")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ShutdownOptions:
+    """Whether to cancel active work and wait for shutdown.
+
+    Attributes:
+        cancel: Cancel active work rather than letting it finish.
+        wait: Wait for shutdown to finish before returning.
+    """
+
+    cancel: bool = False
+    wait: bool = True
+
+    def __post_init__(self) -> None:
+        """Reject non-boolean shutdown flags."""
+        strict_bool(self.cancel, "cancel")
+        strict_bool(self.wait, "wait")
+
+
+_DEFAULT_SHUTDOWN = ShutdownOptions()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RefreshIssue:
     """A failure recorded during a refresh.
 
@@ -444,6 +509,14 @@ class RefreshIssue:
     message: str
     resource_id: str | None = None
     exception_type: str | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the issue and normalize its phase."""
+        object.__setattr__(self, "phase", _enum(RefreshPhase, self.phase, "phase"))
+        require_id(self.message, "message")
+        if self.resource_id is not None:
+            require_id(self.resource_id, "resource_id")
+        optional_text(self.exception_type, "exception_type")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -466,17 +539,39 @@ class ResourceExecutionResult:
     duration: float
     error: RefreshIssue | None = None
 
+    def __post_init__(self) -> None:
+        """Validate the outcome of an operation, including one that never started."""
+        require_id(self.resource_id, "resource_id")
+        object.__setattr__(self, "action", _enum(PlanAction, self.action, "action"))
+        strict_bool(self.succeeded, "succeeded")
+        nonnegative_int(self.attempts, "attempts")
+        number(self.duration, "duration", minimum=0)
+        if self.succeeded:
+            if self.attempts == 0 or self.error is not None:
+                raise ConfigurationError(
+                    "a successful execution must have attempts and no error"
+                )
+        elif not isinstance(self.error, RefreshIssue):
+            raise ConfigurationError("a failed execution must have a RefreshIssue")
+        elif self.error.resource_id != self.resource_id:
+            raise ConfigurationError(
+                "execution and error must have the same resource_id"
+            )
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RefreshResult:
     """Outcome and statistics of one refresh.
 
-    Counts describe the resources the refresh considered. In every mode except
-    `TARGETED`, `discovered_count` equals the sum of the four change counts plus the
-    number of resources whose snapshot or fingerprint failed.
+    Change counts describe successfully observed resources and cannot exceed
+    discovery. A cancelled or failed run may have incomplete counts, and targeted
+    runs need not observe all discovered resources. Successful executions count
+    even if a later persistence failure prevents committing state.
 
     The `errors`, `warnings`, and `executions` collections are stored as tuples.
     Lists supplied at construction are copied.
+    Success and skipped results have no errors. Partial and failed results record
+    at least one error. Warnings are non-fatal and can appear with any status.
 
     Attributes:
         refresh_id: Unique identifier shared with the refresh's lifecycle events.
@@ -501,8 +596,7 @@ class RefreshResult:
         executions: Outcome of each planned operation.
 
     Raises:
-        ConfigurationError: If a collection is not a list or tuple, or contains an
-            item of the wrong type.
+        ConfigurationError: If a value or relationship described above is invalid.
     """
 
     refresh_id: str
@@ -525,7 +619,42 @@ class RefreshResult:
     executions: tuple[ResourceExecutionResult, ...] = ()
 
     def __post_init__(self) -> None:
-        """Validate and freeze the result's collections."""
+        """Validate the result and freeze its collections."""
+        require_id(self.refresh_id, "refresh_id")
+        if not isinstance(self.request, RefreshRequest):
+            raise ConfigurationError("request must be a RefreshRequest")
+        status = _enum(RefreshStatus, self.status, "status")
+        object.__setattr__(self, "status", status)
+        started = _aware_timestamp(self.started_at, "started_at")
+        completed = _aware_timestamp(self.completed_at, "completed_at")
+        if completed < started:
+            raise ConfigurationError("completed_at must not precede started_at")
+        number(self.duration, "duration", minimum=0)
+        counts = {
+            "discovered_count": self.discovered_count,
+            "added_count": self.added_count,
+            "modified_count": self.modified_count,
+            "dependency_changed_count": self.dependency_changed_count,
+            "unchanged_count": self.unchanged_count,
+            "deleted_count": self.deleted_count,
+            "impacted_count": self.impacted_count,
+            "refreshed_count": self.refreshed_count,
+            "skipped_count": self.skipped_count,
+        }
+        for name, count in counts.items():
+            nonnegative_int(count, name)
+        if (
+            self.added_count
+            + self.modified_count
+            + self.dependency_changed_count
+            + self.unchanged_count
+            > self.discovered_count
+            or self.skipped_count > self.discovered_count
+            or self.impacted_count > self.unchanged_count
+        ):
+            raise ConfigurationError(
+                "resource counts exceed discovery or unchanged counts"
+            )
         object.__setattr__(
             self, "errors", _result_tuple(self.errors, "errors", RefreshIssue)
         )
@@ -537,6 +666,24 @@ class RefreshResult:
             "executions",
             _result_tuple(self.executions, "executions", ResourceExecutionResult),
         )
+        if status in (RefreshStatus.SUCCESS, RefreshStatus.SKIPPED) and self.errors:
+            raise ConfigurationError(f"{status} results must not have errors")
+        if status in (RefreshStatus.PARTIAL, RefreshStatus.FAILED) and not self.errors:
+            raise ConfigurationError(f"{status} results must have errors")
+        if status is RefreshStatus.SKIPPED and (
+            any(counts.values()) or self.executions
+        ):
+            raise ConfigurationError("skipped results must not record work")
+        if self.refreshed_count != sum(item.succeeded for item in self.executions):
+            raise ConfigurationError("refreshed_count must match successful executions")
+        recorded_errors = set(self.errors)
+        if any(
+            item.error is not None and item.error not in recorded_errors
+            for item in self.executions
+        ):
+            raise ConfigurationError(
+                "execution errors must be present in result errors"
+            )
 
     @property
     def failed_count(self) -> int:

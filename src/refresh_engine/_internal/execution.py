@@ -26,6 +26,7 @@ from refresh_engine.models import (
     PlanAction,
     RefreshConfig,
     RefreshIssue,
+    RefreshOperationContext,
     RefreshPhase,
     Resource,
     ResourceExecutionResult,
@@ -273,7 +274,14 @@ class Executor:
         action: PlanAction,
     ) -> None:
         await bounded(
-            self._operation(resource, snapshot, action, self._context.request),
+            self._operation(
+                RefreshOperationContext(
+                    resource=resource,
+                    snapshot=snapshot,
+                    action=action,
+                    request=self._context.request,
+                )
+            ),
             self._timeout,
             "operation",
         )

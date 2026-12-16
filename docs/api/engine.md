@@ -102,7 +102,7 @@ reported in the result instead of being raised.
 *method* · `refresh_engine.RefreshEngine.close`
 
 ```python
-async def close(self, *, cancel: bool = False, wait: bool = True) -> None: ...
+async def close(self, options: ShutdownOptions = _DEFAULT_SHUTDOWN, /) -> None: ...
 ```
 
 Stop accepting requests, finish accepted ones, and deliver pending events.
@@ -111,11 +111,11 @@ Closing twice is safe.
 
 **Parameters**
 
-- `cancel` (`bool`, default `False`): Cancel the running and queued refreshes instead of letting them
-    finish; their callers receive `CANCELLED` results.
-- `wait` (`bool`, default `True`): Wait until the accepted refreshes have finished and their events
-    have been delivered. Pass `False` to close from code that a refresh
-    or an event handler waits for. Awaited directly by the source,
+- `options` (`ShutdownOptions`, default `_DEFAULT_SHUTDOWN`): With `cancel=True`, cancel running and queued refreshes
+    instead of letting them finish; their callers receive `CANCELLED`.
+    Use `wait=False` to close from code that a refresh or an event
+    handler waits for. By default, accepted work and pending events
+    finish before returning. Awaited directly by the source,
     operation, fingerprint strategy, or state store of one of this
     engine's refreshes, `close` never waits.
 

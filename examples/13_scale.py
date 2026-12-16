@@ -4,9 +4,9 @@ import asyncio
 
 from refresh_engine import (
     DiscoveryResult,
-    PlanAction,
     RefreshEngine,
     RefreshEngineConfig,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -37,13 +37,7 @@ class Catalog(ResourceSource):
         return ResourceSnapshot(resource.resource_id, content=self.revisions[index])
 
 
-async def publish(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-    /,
-) -> None:
+async def publish(operation_context: RefreshOperationContext, /) -> None:
     return None
 
 

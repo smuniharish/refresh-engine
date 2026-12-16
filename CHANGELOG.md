@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.0.0] - Unreleased
+
+- Refresh operations receive `RefreshOperationContext`, metric sinks receive
+  `MetricMeasurement`, and state transactions receive `StateChanges`. Scheduler,
+  publisher, and telemetry construction use typed configuration objects; engine
+  and scheduler shutdown take `ShutdownOptions`. Engine construction and refresh
+  submission are unchanged.
+- Synchronous selectors reject async predicates and awaitable results; in-memory
+  metric series are keyed by distinct attribute sets without delimiter collisions.
+- Issue, execution, and refresh result models validate their fields and related
+  counts and statuses at construction.
+- Weekly Dependabot version updates are enabled with bounded PR limits.
+
 ## [2.0.0] - Unreleased
 
 ### Changed

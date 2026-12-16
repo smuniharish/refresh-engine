@@ -22,6 +22,7 @@ from refresh_engine import (
     RefreshConfig,
     RefreshIssue,
     RefreshMode,
+    RefreshOperationContext,
     RefreshPhase,
     RefreshRequest,
     RefreshResult,
@@ -33,6 +34,7 @@ from refresh_engine import (
     ResourceSnapshot,
     ResourceState,
     RetryConfig,
+    ShutdownOptions,
     TimeoutConfig,
     TriggerSource,
 )
@@ -49,7 +51,7 @@ def make_result(errors: tuple[RefreshIssue, ...] = ()) -> RefreshResult:
     return RefreshResult(
         refresh_id="refresh-1",
         request=RefreshRequest(),
-        status=RefreshStatus.SUCCESS,
+        status=RefreshStatus.FAILED if errors else RefreshStatus.SUCCESS,
         started_at=STARTED,
         completed_at=STARTED + timedelta(seconds=1),
         duration=1.0,
@@ -673,7 +675,9 @@ def test_refresh_result_failed_count_equals_the_number_of_errors(count: int) -> 
 def test_refresh_result_owns_immutable_collections(
     collection: type[list] | type[tuple], populated: bool
 ) -> None:
-    issue = RefreshIssue(phase=RefreshPhase.EXECUTION, message="failed")
+    issue = RefreshIssue(
+        phase=RefreshPhase.EXECUTION, message="failed", resource_id="a"
+    )
     execution = ResourceExecutionResult(
         resource_id="a",
         action=PlanAction.REFRESH,
@@ -685,7 +689,7 @@ def test_refresh_result_owns_immutable_collections(
     expected = ((issue,), ("incomplete",), (execution,)) if populated else ((), (), ())
     errors, warnings, executions = (collection(items) for items in expected)
     result = dataclasses.replace(
-        make_result(),
+        make_result((issue,) if populated else ()),
         errors=cast(Any, errors),
         warnings=cast(Any, warnings),
         executions=cast(Any, executions),
@@ -714,6 +718,181 @@ def test_refresh_result_collections_cannot_be_reassigned(field: str) -> None:
     result = make_result()
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(result, field, ())
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"phase": "unknown"},
+        {"message": ""},
+        {"resource_id": 1},
+        {"exception_type": False},
+    ],
+)
+def test_refresh_issue_rejects_invalid_fields(fields: dict[str, Any]) -> None:
+    arguments: dict[str, Any] = {"phase": RefreshPhase.PLANNING, "message": "failed"}
+    with pytest.raises(ConfigurationError, match=next(iter(fields))):
+        RefreshIssue(**(arguments | fields))
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"action": "unknown"}, "action"),
+        ({"succeeded": 1}, "succeeded"),
+        ({"duration": -0.01}, "duration"),
+        ({"attempts": -1}, "attempts"),
+        ({"attempts": 0}, "successful execution"),
+        ({"succeeded": False}, "must have a RefreshIssue"),
+        ({"error": object()}, "successful execution"),
+        (
+            {
+                "succeeded": False,
+                "error": RefreshIssue(
+                    phase=RefreshPhase.EXECUTION, message="failed", resource_id="other"
+                ),
+            },
+            "same resource_id",
+        ),
+    ],
+)
+def test_execution_rejects_inconsistent_fields(
+    fields: dict[str, Any], message: str
+) -> None:
+    arguments: dict[str, Any] = {
+        "resource_id": "a",
+        "action": PlanAction.REFRESH,
+        "succeeded": True,
+        "attempts": 1,
+        "duration": 0.0,
+    }
+    with pytest.raises(ConfigurationError, match=message):
+        ResourceExecutionResult(**(arguments | fields))
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"refresh_id": ""}, "refresh_id"),
+        ({"request": object()}, "request"),
+        ({"status": "unknown"}, "status"),
+        ({"duration": -1}, "duration"),
+        ({"duration": float("nan")}, "duration"),
+        ({"duration": 10**400}, "duration must be a finite number"),
+        ({"started_at": "yesterday"}, "started_at"),
+        ({"completed_at": datetime(2024, 1, 1)}, "completed_at"),
+        ({"completed_at": STARTED - timedelta(seconds=1)}, "must not precede"),
+        ({"impacted_count": True}, "impacted_count"),
+        ({"deleted_count": -1}, "deleted_count"),
+        ({"added_count": 1}, "resource counts"),
+        ({"skipped_count": 1}, "resource counts"),
+        ({"impacted_count": 1}, "resource counts"),
+        (
+            {"status": RefreshStatus.SKIPPED, "discovered_count": 1},
+            "must not record work",
+        ),
+        ({"status": RefreshStatus.FAILED}, "must have errors"),
+        ({"status": RefreshStatus.PARTIAL}, "must have errors"),
+        ({"refreshed_count": 1}, "must match successful executions"),
+        (
+            {"errors": [RefreshIssue(phase=RefreshPhase.DISCOVERY, message="failed")]},
+            "must not have errors",
+        ),
+    ],
+)
+def test_refresh_result_rejects_inconsistent_fields(
+    fields: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        dataclasses.replace(make_result(), **fields)
+
+
+def test_refresh_result_requires_failed_executions_to_have_recorded_issues() -> None:
+    issue = RefreshIssue(
+        phase=RefreshPhase.EXECUTION, message="failed", resource_id="a"
+    )
+    execution = ResourceExecutionResult(
+        resource_id="a",
+        action=PlanAction.REFRESH,
+        succeeded=False,
+        attempts=0,
+        duration=0,
+        error=issue,
+    )
+    with pytest.raises(ConfigurationError, match="execution errors"):
+        dataclasses.replace(
+            make_result(), status=RefreshStatus.CANCELLED, executions=(execution,)
+        )
+
+
+@pytest.mark.parametrize("status", [RefreshStatus.PARTIAL, RefreshStatus.FAILED])
+def test_refresh_failure_can_follow_a_successful_execution(
+    status: RefreshStatus,
+) -> None:
+    execution = ResourceExecutionResult(
+        resource_id="a",
+        action=PlanAction.DELETE,
+        succeeded=True,
+        attempts=1,
+        duration=0,
+    )
+    issue = RefreshIssue(phase=RefreshPhase.PERSISTENCE, message="failed")
+    result = dataclasses.replace(
+        make_result((issue,)),
+        status=status,
+        completed_at=STARTED,
+        duration=0,
+        executions=(execution,),
+        refreshed_count=1,
+        warnings=("diagnostic",),
+    )
+    assert result.failed_count == result.refreshed_count == 1
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"resource": object()}, "resource"),
+        ({"request": object()}, "request"),
+        ({"action": "unknown"}, "action"),
+        ({"snapshot": None}, "ResourceSnapshot"),
+        ({"action": PlanAction.DELETE}, "snapshot must be None"),
+        ({"snapshot": ResourceSnapshot("b")}, "same ID"),
+    ],
+)
+def test_operation_context_rejects_invalid_inputs(
+    fields: dict[str, Any], message: str
+) -> None:
+    arguments: dict[str, Any] = {
+        "resource": Resource("a"),
+        "snapshot": ResourceSnapshot("a"),
+        "action": PlanAction.REFRESH,
+        "request": RefreshRequest(),
+    }
+    with pytest.raises(ConfigurationError, match=message):
+        RefreshOperationContext(**(arguments | fields))
+
+
+def test_operation_context_requires_inputs_and_is_immutable() -> None:
+    context = RefreshOperationContext(
+        resource=Resource("a"),
+        snapshot=None,
+        action=PlanAction.DELETE,
+        request=RefreshRequest(),
+    )
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        cast(Any, context).snapshot = ResourceSnapshot("a")
+    with pytest.raises(TypeError):
+        RefreshOperationContext(**cast(Any, {"resource": Resource("a")}))
+    with pytest.raises(TypeError):
+        dataclasses.replace(context, **cast(Any, {"unexpected": True}))
+
+
+@pytest.mark.parametrize("flag", ["cancel", "wait"])
+@pytest.mark.parametrize("value", ["false", "true", 0, 1, None, object()])
+def test_shutdown_options_reject_non_boolean_values(flag: str, value: object) -> None:
+    with pytest.raises(ConfigurationError, match=rf"{flag} must be a bool"):
+        ShutdownOptions(**{flag: cast(Any, value)})
 
 
 # RetryConfig
@@ -961,6 +1140,9 @@ FROZEN_MODELS: list[tuple[object, str]] = [
             succeeded=False,
             attempts=0,
             duration=0.0,
+            error=RefreshIssue(
+                phase=RefreshPhase.EXECUTION, resource_id="a", message="not run"
+            ),
         ),
         "attempts",
     ),

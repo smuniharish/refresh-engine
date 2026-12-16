@@ -72,8 +72,7 @@ Base class for refresh operations.
 
 ```python
 type RefreshOperationCallable = Callable[
-    ["Resource", "ResourceSnapshot | None", "PlanAction", "RefreshRequest"],
-    Coroutine[Any, Any, None],
+    ["RefreshOperationContext"], Coroutine[Any, Any, None]
 ]
 ```
 
@@ -160,6 +159,31 @@ Create a transaction for staging and committing changes.
 
 <!-- /api -->
 
+<!-- api: refresh_engine.StateChanges -->
+
+## `StateChanges` {#refresh_engine.StateChanges}
+
+*class* · `refresh_engine.StateChanges`
+
+```python
+class StateChanges:
+    def __init__(
+        self,
+        *,
+        puts: Mapping[str, ResourceState] = dict(),
+        deletes: AbstractSet[str] = frozenset(),
+    ) -> None: ...
+```
+
+Immutable batch of state changes for one atomic commit.
+
+**Attributes**
+
+- `puts` (`Mapping[str, ResourceState]`): States to insert or update, keyed by their resource IDs.
+- `deletes` (`AbstractSet[str]`): IDs to remove. Disjoint from the keys of `puts`.
+
+<!-- /api -->
+
 <!-- api: refresh_engine.StateTransaction -->
 
 ## `StateTransaction` {#refresh_engine.StateTransaction}
@@ -187,10 +211,10 @@ Subclasses that define `__init__` must call `super().__init__()`.
             super().__init__()
             self._database = database
 
-        async def apply_changes(self, puts, deletes, /) -> None:
+        async def apply_changes(self, changes: StateChanges, /) -> None:
             async with self._database.transaction():
-                await self._database.upsert_many(puts.values())
-                await self._database.delete_many(deletes)
+                await self._database.upsert_many(changes.puts.values())
+                await self._database.delete_many(changes.deletes)
     ```
 
 ### `closed` {#refresh_engine.StateTransaction.closed}
@@ -265,12 +289,7 @@ Discard the staged changes and close the transaction; safe to repeat.
 
 ```python
 @abstractmethod
-async def apply_changes(
-    self,
-    puts: Mapping[str, ResourceState],
-    deletes: AbstractSet[str],
-    /,
-) -> None: ...
+async def apply_changes(self, changes: StateChanges, /) -> None: ...
 ```
 
 Persist staged upserts and deletions atomically.
@@ -279,8 +298,7 @@ Either every change is applied or none is.
 
 **Parameters**
 
-- `puts` (`Mapping[str, ResourceState]`): States to insert or update, keyed by resource ID.
-- `deletes` (`AbstractSet[str]`): IDs of states to remove. Disjoint from the keys of `puts`.
+- `changes` (`StateChanges`): The immutable batch of states to upsert and IDs to delete.
 
 **Raises**
 
@@ -331,6 +349,33 @@ Return whether `resource` is selected.
 
 ## Metric sinks
 
+<!-- api: refresh_engine.MetricMeasurement -->
+
+## `MetricMeasurement` {#refresh_engine.MetricMeasurement}
+
+*class* · `refresh_engine.MetricMeasurement`
+
+```python
+class MetricMeasurement:
+    def __init__(
+        self,
+        *,
+        name: str,
+        value: Value,
+        attributes: Mapping[str, str] = dict(),
+    ) -> None: ...
+```
+
+One named numeric measurement with immutable string labels.
+
+**Attributes**
+
+- `name` (`str`): Non-empty metric name.
+- `value` (`Value`): Finite number. Counters require a non-negative integer.
+- `attributes` (`Mapping[str, str]`): String labels with non-empty keys; values may be empty.
+
+<!-- /api -->
+
 <!-- api: refresh_engine.MetricsSink -->
 
 ## `MetricsSink` {#refresh_engine.MetricsSink}
@@ -349,16 +394,10 @@ Base class for metric sinks.
 
 ```python
 @abstractmethod
-async def increment(
-    self,
-    name: str,
-    value: int = 1,
-    attributes: Mapping[str, str] | None = None,
-    /,
-) -> None: ...
+async def increment(self, measurement: MetricMeasurement[int], /) -> None: ...
 ```
 
-Add `value` to the counter `name`.
+Add a non-negative integer measurement to a counter.
 
 ### `observe` {#refresh_engine.MetricsSink.observe}
 
@@ -366,15 +405,9 @@ Add `value` to the counter `name`.
 
 ```python
 @abstractmethod
-async def observe(
-    self,
-    name: str,
-    value: float,
-    attributes: Mapping[str, str] | None = None,
-    /,
-) -> None: ...
+async def observe(self, measurement: MetricMeasurement[float], /) -> None: ...
 ```
 
-Record one observation of `value` for the metric `name`.
+Record a numeric observation.
 
 <!-- /api -->

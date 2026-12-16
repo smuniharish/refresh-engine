@@ -2,19 +2,19 @@
 
 import asyncio
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
 
 from refresh_engine import (
     DiscoveryResult,
-    PlanAction,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
     ResourceSource,
     ResourceState,
+    StateChanges,
     StateStore,
     StateTransaction,
 )
@@ -41,14 +41,9 @@ class EdgeCache(RefreshOperation):
     def __init__(self) -> None:
         self.cache: dict[str, object] = {}
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
+        snapshot = operation_context.snapshot
         if snapshot is None:
             self.cache.pop(resource.resource_id, None)
         else:
@@ -74,16 +69,11 @@ class AuditedTransaction(StateTransaction):
         super().__init__()
         self.store = store
 
-    async def apply_changes(
-        self,
-        puts: Mapping[str, ResourceState],
-        deletes: AbstractSet[str],
-        /,
-    ) -> None:
-        for resource_id in deletes:
+    async def apply_changes(self, changes: StateChanges, /) -> None:
+        for resource_id in changes.deletes:
             del self.store.states[resource_id]
-        self.store.states.update(puts)
-        self.store.committed += len(puts) + len(deletes)
+        self.store.states.update(changes.puts)
+        self.store.committed += len(changes.puts) + len(changes.deletes)
 
 
 async def main() -> None:

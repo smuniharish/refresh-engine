@@ -40,12 +40,13 @@ from refresh_engine import (
     CompositeHash,
     DiscoveryResult,
     EventKind,
-    PlanAction,
+    EventPublisherConfig,
     RefreshConfig,
     RefreshEngine,
     RefreshEngineConfig,
     RefreshEvent,
     RefreshMode,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -93,13 +94,7 @@ class Source(ResourceSource):
         )
 
 
-async def operation(
-    resource: Resource,
-    snapshot: ResourceSnapshot | None,
-    action: PlanAction,
-    request: RefreshRequest,
-    /,
-) -> None:
+async def operation(operation_context: RefreshOperationContext, /) -> None:
     await asyncio.sleep(0)
 
 
@@ -118,7 +113,7 @@ async def sample(
     phases: bool,
 ) -> dict[str, Any]:
     source = Source(size, arguments.payload_bytes)
-    events = AsyncEventPublisher(capacity=max(100_000, 8 * size))
+    events = AsyncEventPublisher(EventPublisherConfig(capacity=max(100_000, 8 * size)))
     durations: dict[str, float] = {}
     if phases:
         snapshotted: list[datetime] = []

@@ -14,6 +14,7 @@ from refresh_engine import (
     PlanAction,
     RefreshEvent,
     RefreshOperation,
+    RefreshOperationContext,
     RefreshRequest,
     Resource,
     ResourceSnapshot,
@@ -119,14 +120,11 @@ class RecordingOperation(RefreshOperation):
     snapshots: dict[str, ResourceSnapshot | None] = field(default_factory=dict)
     requests: list[RefreshRequest] = field(default_factory=list)
 
-    async def __call__(
-        self,
-        resource: Resource,
-        snapshot: ResourceSnapshot | None,
-        action: PlanAction,
-        request: RefreshRequest,
-        /,
-    ) -> None:
+    async def __call__(self, operation_context: RefreshOperationContext, /) -> None:
+        resource = operation_context.resource
+        snapshot = operation_context.snapshot
+        action = operation_context.action
+        request = operation_context.request
         resource_id = resource.resource_id
         self.calls.append((action, resource_id))
         self.snapshots[resource_id] = snapshot

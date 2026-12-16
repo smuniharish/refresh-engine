@@ -7,7 +7,8 @@ refresh-engine.
    async operation applies each refresh result.
 2. Implement `ResourceSource` and any other required extension objects by
    subclassing their ABCs. The operation itself may be an async function, bound
-   async method, or instance with an async `__call__`.
+   async method, or instance with an async `__call__`. It receives a single
+   `RefreshOperationContext`, including the action and current snapshot.
 3. Build the engine with `RefreshEngine(RefreshEngineConfig(source=...,
    operation=...))` and run each refresh with
    `await engine.refresh(RefreshRequest(...))`. The

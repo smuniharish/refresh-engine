@@ -11,12 +11,14 @@ from importlib.metadata import version
 
 from refresh_engine.contracts import (
     FingerprintStrategy,
+    MetricMeasurement,
     MetricsSink,
     RefreshOperation,
     RefreshOperationCallable,
     RefreshOperationLike,
     ResourceSelector,
     ResourceSource,
+    StateChanges,
     StateStore,
     StateTransaction,
 )
@@ -39,6 +41,7 @@ from refresh_engine.events import (
     EventHandlerLike,
     EventKind,
     EventPublisher,
+    EventPublisherConfig,
     RefreshEvent,
 )
 from refresh_engine.fingerprints import (
@@ -57,6 +60,7 @@ from refresh_engine.models import (
     RefreshConfig,
     RefreshIssue,
     RefreshMode,
+    RefreshOperationContext,
     RefreshPhase,
     RefreshRequest,
     RefreshResult,
@@ -67,6 +71,7 @@ from refresh_engine.models import (
     ResourceSnapshot,
     ResourceState,
     RetryConfig,
+    ShutdownOptions,
     TimeoutConfig,
     TriggerSource,
 )
@@ -80,6 +85,7 @@ from refresh_engine.observability import (
 )
 from refresh_engine.scheduling import (
     AsyncScheduler,
+    SchedulerConfig,
     SchedulerState,
 )
 from refresh_engine.selectors import IDSelector, PredicateSelector, TagSelector
@@ -103,6 +109,7 @@ __all__ = [
     "EventHandlerLike",
     "EventKind",
     "EventPublisher",
+    "EventPublisherConfig",
     "FailurePolicy",
     "FingerprintError",
     "FingerprintStrategy",
@@ -110,6 +117,7 @@ __all__ = [
     "InMemoryMetrics",
     "InMemoryStateStore",
     "MetadataHash",
+    "MetricMeasurement",
     "MetricsEventHandler",
     "MetricsSink",
     "OverlapPolicy",
@@ -124,6 +132,7 @@ __all__ = [
     "RefreshMode",
     "RefreshOperation",
     "RefreshOperationCallable",
+    "RefreshOperationContext",
     "RefreshOperationLike",
     "RefreshPhase",
     "RefreshRequest",
@@ -137,9 +146,12 @@ __all__ = [
     "ResourceSource",
     "ResourceState",
     "RetryConfig",
+    "SchedulerConfig",
     "SchedulerError",
     "SchedulerState",
+    "ShutdownOptions",
     "SnapshotError",
+    "StateChanges",
     "StateStore",
     "StateStoreError",
     "StateTransaction",

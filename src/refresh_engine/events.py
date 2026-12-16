@@ -39,6 +39,7 @@ __all__ = [
     "EventHandlerLike",
     "EventKind",
     "EventPublisher",
+    "EventPublisherConfig",
     "RefreshEvent",
 ]
 
@@ -300,6 +301,27 @@ class EventPublisher(ABC):
         """
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EventPublisherConfig:
+    """Capacity limits for an async publisher.
+
+    Attributes:
+        max_errors: Number of most recent handler exceptions to retain.
+        capacity: Maximum undelivered events, excluding reserved slots.
+    """
+
+    max_errors: int = 100
+    capacity: int = 100_000
+
+    def __post_init__(self) -> None:
+        """Validate both capacity limits."""
+        positive_int(self.max_errors, "max_errors")
+        positive_int(self.capacity, "capacity")
+
+
+_DEFAULT_EVENT_PUBLISHER = EventPublisherConfig()
+
+
 class AsyncEventPublisher(EventPublisher):
     """Deliver events to handlers in publication order from a background task.
 
@@ -369,22 +391,21 @@ class AsyncEventPublisher(EventPublisher):
     `subscribe` and `unsubscribe` are thread-safe.
 
     Args:
-        max_errors: Number of most recent handler exceptions to keep.
-        capacity: Maximum number of undelivered events, not counting the reserve
-            for boundary events.
-
-    Raises:
-        ConfigurationError: If `max_errors` or `capacity` is less than 1.
+        config: Queue and error-history limits.
     """
 
     BOUNDARY_RESERVE: Final = 1024
     """Extra queue slots available only to refresh boundary events."""
 
-    def __init__(self, *, max_errors: int = 100, capacity: int = 100_000) -> None:
+    def __init__(
+        self, config: EventPublisherConfig = _DEFAULT_EVENT_PUBLISHER, /
+    ) -> None:
         """Create a publisher without subscribers."""
+        if not isinstance(config, EventPublisherConfig):
+            raise TypeError("config must be an EventPublisherConfig")
         self._handlers: tuple[EventHandlerLike, ...] = ()
         self._lock = threading.Lock()
-        self._capacity = positive_int(capacity, "capacity")
+        self._capacity = config.capacity
         self._queue: deque[tuple[RefreshEvent, _Recipients | None]] = deque()
         self._dispatcher: asyncio.Task[None] | None = None
         self._interrupted: (
@@ -396,9 +417,7 @@ class AsyncEventPublisher(EventPublisher):
         self._tracked = 0
         self._rejected = 0
         self._rejecting = False
-        self._errors: deque[Exception] = deque(
-            maxlen=positive_int(max_errors, "max_errors")
-        )
+        self._errors: deque[Exception] = deque(maxlen=config.max_errors)
         self._dropped = 0
         self._peak = 0
         self._saturated = False

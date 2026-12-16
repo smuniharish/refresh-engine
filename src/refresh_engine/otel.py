@@ -9,6 +9,7 @@ from __future__ import annotations
 import weakref
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
@@ -16,12 +17,21 @@ from opentelemetry.context import get_current
 from opentelemetry.metrics import Counter, Histogram, Meter
 from opentelemetry.trace import Span, Status, StatusCode, Tracer, set_span_in_context
 
-from refresh_engine._internal.values import Lifecycle, strict_bool
-from refresh_engine.contracts import MetricsSink
+from refresh_engine._internal.values import (
+    Lifecycle,
+    nonnegative_int,
+    require_id,
+    strict_bool,
+)
+from refresh_engine.contracts import (
+    MetricMeasurement,
+    MetricsSink,
+    _require_measurement,
+)
 from refresh_engine.events import EventHandler, EventKind, RefreshEvent
 from refresh_engine.observability import MetricsEventHandler
 
-__all__ = ["OpenTelemetryEventHandler", "OpenTelemetryMetricsSink"]
+__all__ = ["OpenTelemetryEventHandler", "OpenTelemetryMetricsSink", "TelemetryConfig"]
 
 
 class OpenTelemetryMetricsSink(MetricsSink):
@@ -33,33 +43,52 @@ class OpenTelemetryMetricsSink(MetricsSink):
         self._counters: dict[str, Counter] = {}
         self._histograms: dict[str, Histogram] = {}
 
-    async def increment(
-        self,
-        name: str,
-        value: int = 1,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def increment(self, measurement: MetricMeasurement[int], /) -> None:
         """Add a value to a counter, creating the instrument on first use."""
+        _require_measurement(measurement)
+        name = measurement.name
+        value = nonnegative_int(measurement.value, "value")
         counter = self._counters.get(name)
         if counter is None:
             counter = self._meter.create_counter(name)
             self._counters[name] = counter
-        counter.add(value, attributes=dict(attributes or {}))
+        counter.add(value, attributes=measurement.attributes)
 
-    async def observe(
-        self,
-        name: str,
-        value: float,
-        attributes: Mapping[str, str] | None = None,
-        /,
-    ) -> None:
+    async def observe(self, measurement: MetricMeasurement[float], /) -> None:
         """Record a value in a histogram, creating the instrument on first use."""
+        _require_measurement(measurement)
+        name = measurement.name
         histogram = self._histograms.get(name)
         if histogram is None:
             histogram = self._meter.create_histogram(name, unit="s")
             self._histograms[name] = histogram
-        histogram.record(value, attributes=dict(attributes or {}))
+        histogram.record(measurement.value, attributes=measurement.attributes)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class TelemetryConfig:
+    """Caller-owned OpenTelemetry instruments and export settings.
+
+    Attributes:
+        tracer: Tracer used for refresh and resource spans.
+        meter: Meter used to create instruments.
+        prefix: Namespace for metric names.
+        record_identifiers: Include resource and correlation IDs in spans.
+    """
+
+    tracer: Tracer
+    meter: Meter
+    prefix: str = "refresh_engine"
+    record_identifiers: bool = False
+
+    def __post_init__(self) -> None:
+        """Validate instruments and export settings."""
+        if not isinstance(self.tracer, Tracer):
+            raise TypeError("tracer must be an OpenTelemetry Tracer")
+        if not isinstance(self.meter, Meter):
+            raise TypeError("meter must be an OpenTelemetry Meter")
+        require_id(self.prefix, "prefix")
+        strict_bool(self.record_identifiers, "record_identifiers")
 
 
 class OpenTelemetryEventHandler(EventHandler):
@@ -94,23 +123,18 @@ class OpenTelemetryEventHandler(EventHandler):
     1,024 other refreshes finished. Span bookkeeping runs even when recording a
     metric or ending another span fails.
 
-    Raises:
-        ConfigurationError: If `record_identifiers` is not a `bool`.
+    Args:
+        config: Instruments and export settings.
     """
 
-    def __init__(
-        self,
-        tracer: Tracer,
-        meter: Meter,
-        *,
-        prefix: str = "refresh_engine",
-        record_identifiers: bool = False,
-    ) -> None:
+    def __init__(self, config: TelemetryConfig, /) -> None:
         """Create an adapter around caller-owned telemetry instruments."""
-        self._tracer = tracer
-        self._record_identifiers = strict_bool(record_identifiers, "record_identifiers")
+        if not isinstance(config, TelemetryConfig):
+            raise TypeError("config must be a TelemetryConfig")
+        self._tracer = config.tracer
+        self._record_identifiers = config.record_identifiers
         self._metrics = MetricsEventHandler(
-            OpenTelemetryMetricsSink(meter), prefix=prefix
+            OpenTelemetryMetricsSink(config.meter), prefix=config.prefix
         )
         self._refresh_spans: dict[str, Span] = {}
         self._resource_spans: dict[str, dict[str, Span]] = {}

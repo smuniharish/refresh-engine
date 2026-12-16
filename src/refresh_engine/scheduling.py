@@ -6,6 +6,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from enum import StrEnum, auto
 from types import TracebackType
 from typing import Final, Self
@@ -19,8 +20,9 @@ from refresh_engine.events import (
     EventPublisher,
     RefreshEvent,
 )
+from refresh_engine.models import _DEFAULT_SHUTDOWN, ShutdownOptions
 
-__all__ = ["AsyncScheduler", "SchedulerState"]
+__all__ = ["AsyncScheduler", "SchedulerConfig", "SchedulerState"]
 
 _LOGGER: Final = logging.getLogger("refresh_engine")
 
@@ -41,6 +43,32 @@ class SchedulerState(StrEnum):
     """Stopping; waiting for an active callback to finish."""
 
 
+@dataclass(frozen=True, slots=True, kw_only=True, eq=False)
+class SchedulerConfig:
+    """Settings for an interval scheduler.
+
+    Attributes:
+        callback: Zero-argument callable returning an awaitable.
+        interval: Seconds between scheduled runs.
+        events: Publisher for scheduler events, or `None` for a new default publisher.
+        run_immediately: Start the first run without waiting for the interval.
+    """
+
+    callback: Callable[[], Awaitable[object]]
+    interval: float
+    events: EventPublisher | None = None
+    run_immediately: bool = False
+
+    def __post_init__(self) -> None:
+        """Validate scheduler settings before any work can start."""
+        if not callable(self.callback):
+            raise TypeError("callback must be callable")
+        number(self.interval, "interval", minimum=0, exclusive=True)
+        strict_bool(self.run_immediately, "run_immediately")
+        if self.events is not None and not isinstance(self.events, EventPublisher):
+            raise TypeError("events must be an EventPublisher")
+
+
 class AsyncScheduler:
     """Run an async callback at a fixed interval on the running event loop.
 
@@ -54,49 +82,34 @@ class AsyncScheduler:
     on exit, cancelling an active run if the block raised.
 
     Args:
-        callback: Zero-argument function returning an awaitable, typically
-            `lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED))`.
-        interval: Seconds between scheduled runs.
-        events: Publisher for scheduler events. If `None`, create an
-            [`AsyncEventPublisher`][refresh_engine.AsyncEventPublisher].
-        run_immediately: Boolean flag to run the callback as soon as the scheduler
-            starts instead of after the first interval.
-
-    Raises:
-        ConfigurationError: If `interval` is not a positive finite number or
-            `run_immediately` is not a `bool`.
-        TypeError: If `callback` is not callable or a non-`None` `events` value is not
-            an `EventPublisher`.
+        config: Callback, interval, and scheduler settings.
 
     Example:
         ```python
         scheduler = AsyncScheduler(
-            lambda: engine.refresh(RefreshRequest(trigger=TriggerSource.SCHEDULED)),
-            interval=300,
-            run_immediately=True,
+            SchedulerConfig(
+                callback=lambda: engine.refresh(
+                    RefreshRequest(trigger=TriggerSource.SCHEDULED)
+                ),
+                interval=300,
+                run_immediately=True,
+            )
         )
         async with engine, scheduler:
             await shutdown_requested.wait()
         ```
     """
 
-    def __init__(
-        self,
-        callback: Callable[[], Awaitable[object]],
-        interval: float,
-        *,
-        events: EventPublisher | None = None,
-        run_immediately: bool = False,
-    ) -> None:
+    def __init__(self, config: SchedulerConfig, /) -> None:
         """Create a stopped scheduler."""
-        if not callable(callback):
-            raise TypeError("callback must be callable")
-        self._callback = callback
-        self._interval = number(interval, "interval", minimum=0, exclusive=True)
-        self._run_immediately = strict_bool(run_immediately, "run_immediately")
-        if events is not None and not isinstance(events, EventPublisher):
-            raise TypeError("events must be an EventPublisher")
-        self._events = events if events is not None else AsyncEventPublisher()
+        if not isinstance(config, SchedulerConfig):
+            raise TypeError("config must be a SchedulerConfig")
+        self._callback = config.callback
+        self._interval = config.interval
+        self._run_immediately = config.run_immediately
+        self._events = (
+            config.events if config.events is not None else AsyncEventPublisher()
+        )
         self._state = SchedulerState.STOPPED
         self._task: asyncio.Task[None] | None = None
         self._active: asyncio.Task[object] | None = None
@@ -149,27 +162,31 @@ class AsyncScheduler:
         self._state = SchedulerState.RUNNING
         self._wakeup.set()
 
-    async def stop(self, *, cancel: bool = False, wait: bool = True) -> None:
+    async def stop(self, options: ShutdownOptions = _DEFAULT_SHUTDOWN, /) -> None:
         """Stop the schedule.
 
         Stopping a stopped scheduler has no effect, and concurrent calls are safe.
 
         Args:
-            cancel: Cancel an active run instead of letting it finish.
-            wait: Wait until the scheduler has stopped, including an active run.
-                Pass `False` to stop from code that a scheduled run may wait for,
+            options: By default, wait for the active run to finish. Use
+                `cancel=True` to cancel an active run, and `wait=False` to stop
+                from code that a scheduled run may wait for,
                 such as an operation of the engine that the scheduler refreshes.
                 Called from the scheduled callback itself, `stop` never waits.
         """
+        if not isinstance(options, ShutdownOptions):
+            raise TypeError("options must be ShutdownOptions")
         task = self._task
         if task is None:
             return
         self._state = SchedulerState.STOPPING
         self._wakeup.set()
         active = self._active
-        if cancel and active is not None:
+        if options.cancel and active is not None:
             active.cancel()
-        if not wait or (active is not None and active is asyncio.current_task()):
+        if not options.wait or (
+            active is not None and active is asyncio.current_task()
+        ):
             return
         await asyncio.wait((task,))
 
@@ -185,7 +202,7 @@ class AsyncScheduler:
         traceback: TracebackType | None,
     ) -> None:
         """Stop the scheduler, cancelling an active run if the block raised."""
-        await self.stop(cancel=exc_type is not None)
+        await self.stop(ShutdownOptions(cancel=exc_type is not None))
 
     async def _run(self) -> None:
         loop = asyncio.get_running_loop()

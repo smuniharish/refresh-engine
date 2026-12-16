@@ -8,10 +8,10 @@ description: >-
   integrations or stores, custom telemetry, or StateStoreContract work.
 license: Apache-2.0
 compatibility: >-
-  Python 3.12 or newer. Install refresh-engine 2.0.0 from PyPI. The optional
+  Python 3.12 or newer with refresh-engine 3.0.0 installed. The optional
   OpenTelemetry handler is available from the refresh-engine[otel] extra.
 metadata:
-  version: "2.0.0"
+  version: "3.0.0"
   documentation: "https://refresh-engine.readthedocs.io/"
 ---
 
