@@ -47,7 +47,7 @@ DOCS = ROOT / "docs"
 REPOSITORY = "https://github.com/smuniharish/refresh-engine/"
 RAW = "https://raw.githubusercontent.com/smuniharish/refresh-engine/"
 SITE = "https://refresh-engine.readthedocs.io/en/latest/"
-BRANCHES = frozenset({"HEAD", "main"})
+BRANCHES = frozenset({"HEAD", "master"})
 PATTERNS = (
     "README.md",
     "CHANGELOG.md",
@@ -267,7 +267,7 @@ def check_repository_link(path: str, fragment: str) -> str | None:
     if kind not in {"blob", "tree", "raw"}:
         return None
     if branch not in BRANCHES:
-        return f"link to the {branch!r} branch; use HEAD or main"
+        return f"link to the {branch!r} branch; use HEAD or master"
     target = ROOT / relative
     if not target.exists():
         return f"repository path {relative!r} does not exist"

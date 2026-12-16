@@ -19,8 +19,8 @@ registers both skills for discovery by the skills CLI.
 Install one or both skills with the [skills CLI](https://www.skills.sh/docs/cli):
 
 ```bash
-npx skills add https://github.com/smuniharish/refresh-engine/tree/main/refresh-engine-skills/skills/refresh-engine
-npx skills add https://github.com/smuniharish/refresh-engine/tree/main/refresh-engine-skills/skills/refresh-engine-extend
+npx skills add https://github.com/smuniharish/refresh-engine/tree/master/refresh-engine-skills/skills/refresh-engine
+npx skills add https://github.com/smuniharish/refresh-engine/tree/master/refresh-engine-skills/skills/refresh-engine-extend
 ```
 
 Or copy either complete skill directory into an Agent Skills directory.
