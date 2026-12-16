@@ -21,11 +21,14 @@ Review these points before running refresh-engine in production.
 - [ ] A durable [state store](state-stores.md) keeps state across restarts, applies
       transactions atomically, and round-trips every field.
 - [ ] Only one engine refreshes a given state namespace at a time.
+- [ ] Engines and state namespaces are separate for callers that must not share
+      data. Coalesced requests share one result and use the first request's
+      execution context.
 
 ## Resilience
 
-- [ ] [Timeouts](failure-handling.md#timeouts) are set for discovery, snapshots,
-      operations, and the whole refresh.
+- [ ] [Engine timeouts](failure-handling.md#timeouts) bound discovery, snapshots,
+      and operations. The state store's driver bounds persistence separately.
 - [ ] [Retries](failure-handling.md#retries) cover transient errors only.
 - [ ] The [failure policy](failure-handling.md#failure-policies) matches the
       destination: `BEST_EFFORT` for independent resources, `FAIL_FAST` to stop

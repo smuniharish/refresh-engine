@@ -59,10 +59,6 @@ class PostgresStateStore(StateStore):
         async with self.pool.connection() as connection:
             await connection.execute(SCHEMA)
 
-    async def clear(self) -> None:
-        async with self.pool.connection() as connection:
-            await connection.execute("DELETE FROM refresh_engine_state")
-
     async def load_all(self) -> Mapping[str, ResourceState]:
         try:
             async with self.pool.connection() as connection:

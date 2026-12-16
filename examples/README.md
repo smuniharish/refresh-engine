@@ -33,8 +33,9 @@ Install the package, then run an example from this directory:
 python 01_quickstart.py
 ```
 
-Example 11 needs a PostgreSQL server and the `psycopg` package. Point it at a
-database whose `refresh_engine_state` table it may create and clear:
+Example 11 needs PostgreSQL, `psycopg`, and `psycopg_pool`. Use a test database
+and a role with permission to create a schema. Each run creates and removes its
+own schema:
 
 ```console
 export REFRESH_ENGINE_POSTGRES_DSN="postgresql://postgres:postgres@localhost:5432/postgres"

@@ -52,9 +52,9 @@ uv run zensical build --strict
   of an abstract method.
 - Continuous integration runs the Hypothesis tests with more examples. Use the
   same profile locally with `HYPOTHESIS_PROFILE=ci`.
-- `examples/11_postgres_state_store.py` runs only when
-  `REFRESH_ENGINE_POSTGRES_DSN` is set, for example to
-  `postgresql://postgres:postgres@localhost:5432/postgres`.
+- `examples/11_postgres_state_store.py` requires `REFRESH_ENGINE_POSTGRES_DSN`
+  for a test database and a role that can create a schema. See
+  [Running the examples](examples/README.md#running-the-examples).
 - After changing an example, regenerate its expected output with
   `uv run python scripts/run_examples.py --update` and review the difference.
 - `uv run python scripts/run_examples.py --strict-live` requires every

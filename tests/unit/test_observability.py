@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import threading
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, cast
@@ -405,6 +406,20 @@ def test_structlog_handler_redacts_credentials_in_exception_messages(
     assert "\nRuntimeError: " in secret_free
     for secret in ("hunter2", "abc123", "tok-9", "s3cret", "eyJ.abc", "x y"):
         assert secret not in secret_free
+
+
+@pytest.mark.parametrize("render", [json.dumps, repr], ids=["json", "repr"])
+def test_structlog_handler_redacts_quoted_credentials_with_escapes(
+    render: Callable[[dict[str, str]], str],
+) -> None:
+    entry = log_one(
+        RefreshEvent(
+            EventKind.REFRESH_FAILED,
+            error=RuntimeError(render({"password": "dummy'\"value\\", "mode": "full"})),
+        )
+    )
+    expected = render({"password": REDACTED, "mode": "full"})
+    assert entry["exception"].endswith(expected)
 
 
 def test_structlog_handler_redacts_every_exception_in_a_chain() -> None:

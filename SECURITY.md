@@ -2,12 +2,8 @@
 
 ## Supported versions
 
-Security fixes are released for the latest minor version.
-
-| Version | Supported |
-| --- | --- |
-| 0.2.x | Yes |
-| 0.1.x | No; upgrade to 0.2 |
+Security fixes are released for the latest published minor version. Check
+[PyPI](https://pypi.org/project/refresh-engine/) for the current release.
 
 ## Reporting a vulnerability
 
@@ -36,6 +32,7 @@ credentials they use and the systems they change. In production:
   systems involved can sustain;
 - use credentials with the least privilege the source, operation, and state store
   need;
-- keep secrets out of request metadata and events, and log through a redacting
-  handler such as `StructlogEventHandler` with the default redactor;
+- keep secrets out of request metadata and events. Use `StructlogEventHandler`
+  with redaction enabled, and review result messages before logging or
+  displaying them; they can contain text from application exceptions;
 - use a durable, transactional state store.

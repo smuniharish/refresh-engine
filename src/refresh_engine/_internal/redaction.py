@@ -27,7 +27,8 @@ _AUTH_SCHEME: Final = re.compile(
 )
 _PAIR: Final = re.compile(
     r"(?P<key>[A-Za-z_][\w.\-]*)(?P<quote>[\"']?)(?P<separator>\s*[:=]\s*)"
-    r"(?:(?P<open>[\"'])(?P<quoted>.*?)(?P=open)|(?P<bare>[^\s&,;'\"}\])]+))"
+    r"(?:(?P<open>[\"'])(?:\\[^\n]|(?!(?P=open))[^\\\n])*+(?P=open)"
+    r"|[^\s&,;'\"}\])]+)"
 )
 
 

@@ -398,12 +398,15 @@ class RefreshPipeline:
             if isinstance(transaction, StateTransaction):
                 try:
                     await transaction.rollback()
-                except asyncio.CancelledError:
+                except asyncio.CancelledError as rollback_error:
                     if not isinstance(error, asyncio.CancelledError):
                         raise
-                    _LOGGER.exception(
+                    log_failure(
+                        _LOGGER,
+                        logging.ERROR,
                         "state transaction rollback was cancelled after persistence "
-                        "was already cancelled"
+                        "was already cancelled",
+                        error=rollback_error,
                     )
                 except Exception as rollback_error:
                     log_failure(

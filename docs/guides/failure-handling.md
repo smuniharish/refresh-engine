@@ -1,7 +1,8 @@
 # Failure handling
 
-refresh-engine never lets one bad resource break a refresh, and never lets a failure
-advance stored state. Failures are reported in the result rather than raised.
+The refresh result reports operational failures. With `BEST_EFFORT`, unrelated
+work can continue after a resource fails. With `FAIL_FAST`, the engine stops
+starting new work and commits no state.
 
 ## Where failures appear
 
@@ -24,8 +25,9 @@ A [`RefreshResult`](../api/models.md#refresh_engine.RefreshResult) reports failu
 | `planning` | A dependency cycle, or a selector that raised. | Resource or refresh |
 | `execution` | The operation raised or timed out, or a dependency failed. | Resource |
 
-Lifecycle events carry the original exception, and the structured-logging handler
-logs its traceback with credentials redacted; see
+Lifecycle events carry the original exception, and result messages can contain
+its text. Review these messages before logging or exposing them to callers. The
+structured-logging handler applies best-effort redaction to tracebacks; see
 [Events, logging, and metrics](observability.md).
 
 Event handlers never affect a refresh. A handler that raises is logged and kept in

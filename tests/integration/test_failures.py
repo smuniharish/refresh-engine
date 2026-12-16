@@ -765,7 +765,7 @@ async def test_cancelled_rollback_during_commit_cancellation_is_logged(
                     await asyncio.Event().wait()
 
                 async def rollback(self) -> None:
-                    raise asyncio.CancelledError
+                    raise asyncio.CancelledError("token=dummy-rollback")
 
             return Transaction()
 
@@ -781,9 +781,11 @@ async def test_cancelled_rollback_during_commit_cancellation_is_logged(
         await task
     await engine.close()
 
-    assert "rollback was cancelled after persistence was already cancelled" in (
-        caplog.text
+    assert (
+        "rollback was cancelled after persistence was already cancelled" in caplog.text
     )
+    assert "CancelledError: token=[REDACTED]" in caplog.text
+    assert "dummy-rollback" not in caplog.text
 
 
 @pytest.mark.parametrize(
